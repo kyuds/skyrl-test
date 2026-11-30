@@ -239,6 +239,7 @@ log "started, $TOTAL workers. To stop early: touch $STATE/stop"
 PIDS=()
 for kind in $GCP_KINDS; do
   n="$(kind_count "$kind")"
+  [[ "$n" -gt 0 ]] || continue     # BSD seq counts down from 1 to 0
   for id in $(seq 1 "$n"); do
     ( set +e; worker "$kind" "$id" ) &
     PIDS+=($!)
