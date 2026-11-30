@@ -85,8 +85,10 @@ v2_teacher_field() { echo "$V2_TEACHER_SERVERS" | awk -v k="$1" -v c="$2" '$1 ==
 # (serve_teachers_h100_7: it never ends, and nothing follows it there).
 # Stage 4 is 1b-v2 (1-tml-v2/README.md) on three new B200s, b200-3 to b200-5 (gcp/config.sh, GCP_B200_FIRST_ID): 1b
 # again, its eval taken off the trainer. b200-3 trains and runs the eval curve's hub, then scores the last export at 64
-# samples; b200-4 serves the teacher and scores exports on its other 4 GPUs; b200-5 scores exports on all 8. Its jobs
-# wait for nothing: 1a comes from the Hub, and the curve's jobs wait, inside, for the teacher and the exports.
+# samples, then scores exports for the curve with the others; b200-4 serves the teacher and scores exports on its other
+# 4 GPUs; b200-5 scores exports on all 8. Its jobs wait for nothing but the one before them on their node: 1a comes
+# from the Hub, and the curve's jobs wait, inside, for the teacher and the exports. b200-3 joins the curve (added on
+# 2026-11-30, while the run trained) because points took 40 to 90 minutes, not 33 to 70, and the curve fell behind.
 V2_JOBS="${V2_JOBS:-
 1 b200-2 sft_1a_qwen3_8b_base_ot3             -                                       1-tml/sft.sh
 1 b200-2 eval_qwen3_32b_math                  -                                       0-evals/run.sh eval_qwen3_32b_math Qwen/Qwen3-32B qwen math
@@ -121,6 +123,7 @@ V2_JOBS="${V2_JOBS:-
 3 b200-2 eval_opd_1b_final                    opd_1b_ot3sft8b_from_qwen3_8b           0-evals/run.sh eval_opd_1b_final run:opd_1b_ot3sft8b_from_qwen3_8b qwen math
 4 b200-3 opd_1b_v2_ot3sft8b_from_qwen3_8b     -                                       1-tml-v2/opd.sh
 4 b200-3 eval_opd_1b_v2_final_tml             opd_1b_v2_ot3sft8b_from_qwen3_8b        0-evals/run.sh eval_opd_1b_v2_final_tml run:opd_1b_v2_ot3sft8b_from_qwen3_8b tml math
+4 b200-3 eval_curve_1b_v2_b200_3              eval_opd_1b_v2_final_tml                1-tml-v2/eval.sh b200-3
 4 b200-4 eval_curve_1b_v2_b200_4              -                                       1-tml-v2/teacher_and_eval.sh b200-4
 4 b200-5 eval_curve_1b_v2_b200_5              -                                       1-tml-v2/eval.sh b200-5
 }"

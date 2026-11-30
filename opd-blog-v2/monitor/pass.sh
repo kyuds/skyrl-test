@@ -97,6 +97,12 @@ ready=()
 for n in $nodes; do
   if [[ "$(vm_of "$n")" == RUNNING && "$(ray_of "$n")" == 1 && "$(chain_of "$n")" == none ]]; then ready+=("$n"); fi
 done
+# A stage someone started by hand counts as started: any of its jobs past "none".
+if [[ ! -f "$S/started" ]]; then
+  for j in $jobs; do
+    case "$(state_of "$j")" in running|done|failed|interrupted) date -u +%Y-%m-%dT%H:%M:%SZ > "$S/started"; break ;; esac
+  done
+fi
 if [[ ! -f "$S/started" ]]; then
   if [[ ${#ready[@]} -lt $(wc -w <<<"$nodes") || $setup_busy == 1 ]]; then
     log "first start waits for every node to be ready (ready: ${ready[*]:-none})"

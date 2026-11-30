@@ -28,6 +28,7 @@ of the table's earlier stages are other, deleted machines):
 |---|---|---|
 | b200-3 | `opd_1b_v2_ot3sft8b_from_qwen3_8b` ([`opd.sh`](opd.sh)) | Starts the curve's hub on this node, then trains on all 8 GPUs: 1b's recipe, an export every 5 steps |
 | b200-3 | `eval_opd_1b_v2_final_tml` | Then the last export at 64 samples, as `eval_opd_1b_final_tml` scored 1b |
+| b200-3 | `eval_curve_1b_v2_b200_3` ([`eval.sh`](eval.sh)) | Then a curve worker on its 8 GPUs, for the points still waiting |
 | b200-4 | `eval_curve_1b_v2_b200_4` ([`teacher_and_eval.sh`](teacher_and_eval.sh)) | Serves the teacher, Qwen3-8B, on 4 GPUs (4 engines of 1); a curve worker on the other 4 |
 | b200-5 | `eval_curve_1b_v2_b200_5` ([`eval.sh`](eval.sh)) | A curve worker on all 8 GPUs |
 
@@ -92,8 +93,10 @@ Measured on 1b (B200):
 
 From that:
 - **Training:** 150 steps plus 30 exports is about 12.2 hours.
-- **Curve:** exports arrive every ~24.5 minutes. b200-5 scores one in ~35 minutes and b200-4 (4 GPUs) in ~70, so
-  together they keep up. The last point lands about an hour after training ends.
+- **Curve:** exports arrive every ~26 minutes. Measured on the run: step 0 (1a) took 35 minutes on b200-5, but the
+  trained model's points take longer (over 42 minutes on 8 GPUs, about 90 on b200-4's 4). So the two eval nodes fall
+  behind, by about 5 minutes a point. b200-3 joins them once its final eval is done (`eval_curve_1b_v2_b200_3`), and
+  the last point lands about an hour or two after training ends.
 - **Total:** about 14 to 15 hours from the first job's start, plus about an hour of node setup.
 
 ## Running it
