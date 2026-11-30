@@ -79,6 +79,26 @@ bash skyrl-test/opd-blog-v2/monitor/ctl.sh resume
 On the VM: `~/monitor/monitor.log` (one `seen:` line a pass, plus every action), `create.log` and `setup.log` (the
 scripts it started), `failures/<job>` (the restarts counted), and `started`, `done` and `pause`.
 
+## Credentials
+
+The VM's gcloud acts as its default compute service account, which has **no roles** in this project (the org does not
+give it Editor, checked 2026-11-29), and an Editor cannot grant it any. So the monitor acts as a person instead: log in on
+the VM once, as yourself. The login lasts about a day, as on the Mac, so it covers a night. ssh in:
+
+```bash
+gcloud compute ssh kyuds-opd-v2-monitor --zone us-central1-a
+```
+
+Then, on the VM (open the URL it prints in your browser, paste the code back), and `exit`:
+
+```bash
+gcloud auth login --no-launch-browser
+```
+
+Then run `up.sh --yes` again from the Mac: its checks pass, and it starts the loop. When the login expires, the loop's
+passes fail with an auth error in `monitor.log` until you log in on the VM again. The lasting fix is for a project owner to
+grant the service account `roles/compute.instanceAdmin.v1` and `roles/iam.serviceAccountUser`. Then no login is needed.
+
 ## What could go wrong
 
 - **The service account may lack a permission** (listing VMs, creating them, adding its ssh key). `up.sh` checks the first

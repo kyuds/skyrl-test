@@ -101,10 +101,17 @@ EOF
 printf 'export WANDB_API_KEY=%q\nexport HF_TOKEN=%q\n' "$WANDB_API_KEY" "$HF_TOKEN" |
   mssh --command 'umask 077 && cat > ~/.opd_secrets'
 
-echo "checking what the VM may do (its service account)"
+echo "checking what the VM may do, as the account its gcloud uses"
+# gcloud lists with exit 0 even when a permission is missing (it only warns), so its messages are read too.
 mssh --command "set -e
-  gcloud compute instances list --filter='name~^$GCP_NODE_PREFIX-' --format='value(name)' > /dev/null && echo '  lists the nodes: yes'
-  gcloud compute ssh $MONITOR_VM --zone $GCP_ZONE --quiet --command true < /dev/null > /dev/null 2>&1 && echo '  opens ssh to a VM of the project: yes'" < /dev/null ||
-  { echo "the VM cannot list or ssh to VMs of $GCP_PROJECT with its service account; the loop would be useless" >&2; exit 1; }
+  echo \"  account: \$(gcloud config get-value account 2>/dev/null)\"
+  out=\"\$(gcloud compute instances list --filter='name~^$GCP_NODE_PREFIX-' --format='value(name)' 2>&1)\"
+  if grep -q \"Required '\" <<<\"\$out\"; then echo '  lists the nodes: NO'; grep \"Required '\" <<<\"\$out\" | sed 's/^/    /'; exit 1; fi
+  echo '  lists the nodes: yes'
+  gcloud compute ssh $MONITOR_VM --zone $GCP_ZONE --quiet --command true < /dev/null > /dev/null 2>&1 && echo '  opens ssh to a VM of the project: yes'" < /dev/null || {
+  echo "The VM cannot list or ssh to the project's VMs as that account, so its loop would be useless. Its default" >&2
+  echo "service account has no roles in this project. Either log in on it as yourself (README.md, \"Credentials\")," >&2
+  echo "or have a project owner grant that account roles/compute.instanceAdmin.v1 and roles/iam.serviceAccountUser." >&2
+  exit 1; }
 mssh --command 'sudo systemctl restart opd-monitor && sleep 2 && systemctl is-active opd-monitor' < /dev/null
 echo "The monitor runs. Follow it from here: bash skyrl-test/opd-blog-v2/monitor/ctl.sh status"
