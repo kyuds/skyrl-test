@@ -185,8 +185,11 @@ run_stage() {
     (
       GCP_VM="$GCP_NODE_PREFIX-$node"; GCP_ZONE="$zone"
       gssh --quiet --ssh-flag="-o ConnectTimeout=20" --command "set -e
-        git -C ~/SkyRL/skyrl-test fetch -q origin $KIT_BRANCH
-        git -C ~/SkyRL/skyrl-test checkout -q -f -B $KIT_BRANCH FETCH_HEAD
+        if git -C ~/SkyRL/skyrl-test fetch -q origin $KIT_BRANCH; then
+          git -C ~/SkyRL/skyrl-test checkout -q -f -B $KIT_BRANCH FETCH_HEAD
+        else
+          echo \"warning: GitHub refused the kit fetch; starting from the checkout here, \$(git -C ~/SkyRL/skyrl-test rev-parse --short HEAD)\"
+        fi
         mkdir -p ~/opd-store/logs
         printf '%s\\n' $ips > ~/opd-store/nodes.env
         cd ~/SkyRL

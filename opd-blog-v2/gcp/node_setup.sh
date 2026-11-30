@@ -93,6 +93,12 @@ export NCCL_NET=Socket
 export NCCL_NET_PLUGIN=none
 # The first run on a cold node spends minutes building each worker's uv environment (SkyRL troubleshooting doc).
 export RAY_worker_register_timeout_seconds=600
+# Every uv run of a job, and of every Ray worker, builds its environment from the cache the software phase filled and
+# asks no index. Each online `uv run` re-reads the release assets SkyRL's lock points at on GitHub, and on 2026-11-30
+# GitHub refused them (403): first to a dozen Ray workers fetching at once, whose vLLM servers then never came up,
+# then to every request from b200-3. The software phase runs online and fills the cache. A preemption wipes the cache
+# (it is on the NVMe array), and setup runs the software phase again.
+export UV_OFFLINE=1
 EOF
   grep -qF '.opd_cluster_env' "$HOME/.bashrc" 2>/dev/null || echo '[ -f ~/.opd_cluster_env ] && . ~/.opd_cluster_env' >> "$HOME/.bashrc"
   df -h /mnt/local_storage "$STORE" | sed 's/^/  /'
@@ -101,6 +107,7 @@ EOF
 software)
   rm -f "$HOME/.opd_software_ok"
   export PATH="$HOME/.local/bin:$PATH"
+  unset UV_OFFLINE   # this phase fills the cache that the jobs then read offline (~/.opd_cluster_env)
   : "${SKYRL_REPO:?}" "${SKYRL_COMMIT:?}" "${KIT_REPO:?}" "${KIT_BRANCH:?}"
   mountpoint -q /mnt/local_storage || { echo "/mnt/local_storage is not mounted: run the storage phase first" >&2; exit 1; }
   # SkyRL install doc: build-essential, and libnuma for the FSDP backend
@@ -121,6 +128,12 @@ software)
   VIRTUAL_ENV="$HOME/venvs/skyrl" UV_LINK_MODE=copy uv sync --active --extra fsdp
   # The runs and every Ray worker use `uv run --isolated --extra fsdp`: build that environment once now.
   uv run --isolated --extra fsdp python -c "import torch, vllm, ray; print('torch', torch.__version__, '| cuda', torch.cuda.is_available(), '| gpus', torch.cuda.device_count(), '| vllm', vllm.__version__, '| ray', ray.__version__)"
+  # The two other environments the jobs build, which they then build offline: the trainer's (common/run_lib.sh,
+  # v2_launch) and the eval graders' (0-evals/run.sh, GRADER_DEPS). Keep these lists the same as those.
+  uv run --isolated --extra fsdp --with math-verify==0.9.0 python -c "import math_verify; print('trainer env ok')"
+  uv run --isolated --extra fsdp --with math-verify==0.9.0 --with absl-py==2.3.1 --with langdetect==1.0.9 \
+    --with nltk==3.9.2 --with immutabledict==4.2.2 --with emoji==2.15.0 --with syllapy==0.8.0 \
+    python -c "import langdetect, nltk; print('grader env ok')"
   echo "SkyRL    : $(git -C "$HOME/SkyRL" rev-parse --short HEAD)"
   echo "kit      : $(git -C "$HOME/SkyRL/skyrl-test" rev-parse --abbrev-ref HEAD) $(git -C "$HOME/SkyRL/skyrl-test" rev-parse --short HEAD)"
   touch "$HOME/.opd_software_ok"
@@ -156,11 +169,8 @@ ray)
     echo "Ray is already up"
   else
     ray_down
-    # UV_OFFLINE=1 for the raylet, so for every Ray worker it starts: each worker builds its uv environment from the
-    # cache the run's driver filled (the driver is not under Ray, so it stays online). On 2026-11-30 a dozen workers
-    # fetching at once got 403 Forbidden from GitHub (the skyrl-wheels and vllm-router release assets) and died, and
-    # the student's vLLM servers never came up. An offline build of the full environment took 10 s on b200-3.
-    UV_OFFLINE=1 "$RAY" start --head --disable-usage-stats < /dev/null
+    # ~/.opd_cluster_env sets UV_OFFLINE=1 (above), and the raylet passes it to every Ray worker.
+    "$RAY" start --head --disable-usage-stats < /dev/null
     sleep 5
     pgrep -x raylet >/dev/null || { echo "Ray did not come up: no raylet" >&2; exit 1; }
   fi
