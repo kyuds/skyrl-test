@@ -19,6 +19,6 @@ MONITOR_STAGE="${MONITOR_STAGE:-4}"
 MONITOR_GCP_ENV="${MONITOR_GCP_ENV:-GCP_H100_NODES=0 GCP_B200_NODES=3 GCP_B200_FIRST_ID=3}"
 MONITOR_EVERY="${MONITOR_EVERY:-300}"                   # seconds between two passes
 MONITOR_MAX_RETRIES="${MONITOR_MAX_RETRIES:-5}"         # restarts of a failed job before it is left for a person
-MONITOR_CREATE_TIMEOUT="${MONITOR_CREATE_TIMEOUT:-43200}"   # one 01_create_nodes.sh run; a later pass starts another
+MONITOR_CREATE_TIMEOUT="${MONITOR_CREATE_TIMEOUT:-86400}"   # one 01_create_nodes.sh run (24 h); a later pass starts another
 # On the VM: its state, status page and log.
 MONITOR_HOME="${MONITOR_HOME:-$HOME/monitor}"

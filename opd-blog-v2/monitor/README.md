@@ -116,7 +116,7 @@ grant the service account `roles/compute.instanceAdmin.v1` and `roles/iam.servic
 - **Two drivers at once.** Someone running `02_setup_nodes.sh` or `orchestrate.sh run` from the Mac while the monitor acts
   can set up a node twice or start a chain twice. `orchestrate.sh` skips a busy node, but a setup has no lock across
   machines. Pause the monitor first.
-- **The node request script stops after 12 hours** or once it holds all three; a later pass starts it again while a node
+- **The node request script stops after 24 hours** or once it holds all three; a later pass starts it again while a node
   is missing.
 - **Done means idle B200s.** When `status` says DONE, the three nodes still bill until someone stops or deletes them (copy
   what is only on them first, as for the earlier nodes).
