@@ -1,8 +1,8 @@
 """Builds the W&B report behind the OPD blog's results page: one section per blog section, the runs of that section on
 the same panels, each line named in words and colored by run.
 
-The page is plan/opd-blog/results.md in the workspace (not in this repo); its figures are screenshots of this
-report's panels. Nothing is recomputed: every panel draws a metric SkyRL logged during training, with the training
+The page is plan/opd-blog/results.md in the workspace (not in this repo); its figures are drawn by wandb_figures.py
+from the same runs, metrics, labels and colors. Nothing is recomputed: every panel draws a metric SkyRL logged during training, with the training
 step on the x axis. Final evals (64 samples) are in project opd-blog-v2-evals and are tables on the page, not panels.
 
 A run that was preempted and resumed is two or three W&B runs (1a, 1b, 2c); they share one color and one name.
@@ -28,8 +28,9 @@ ENTITY = "sky-posttraining-uc-berkeley"
 PROJECT = "opd-blog-v2"
 TITLE = "OPD blog v2: results"
 
-# Colors: the aligned run blue, the misaligned run red, its repairs warm or neutral.
-BLUE, RED, ORANGE, GRAY, PURPLE, GREEN = "#2a78d6", "#d62728", "#eb6834", "#8a8a8a", "#8e44ad", "#2ca02c"
+# Colors: the first slots of the dataviz reference palette (light surface), in its fixed order, one per run.
+# wandb_figures.py draws the page's figures with the same colors and labels.
+BLUE, ORANGE, AQUA, YELLOW, MAGENTA = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"
 
 # W&B run ids -> (label, color). A label shared by several ids is one run that was resumed.
 SECTION1_SFT = {
@@ -43,15 +44,15 @@ SECTION1_OPD = {
 }
 SECTION2 = {
     "t45zfjs0": ("2a: teacher M2RL-RL_Math (aligned)", BLUE),
-    "p3zisewz": ("2b: teacher Qwen3-32B (misaligned)", RED),
-    "4thlrbn8": ("2c: SFT warm-up on Qwen3-32B answers, then 2b", ORANGE),
-    "69kvfz3r": ("2c: SFT warm-up on Qwen3-32B answers, then 2b", ORANGE),
-    "i41q31rp": ("2d: 2b with the teacher signal clipped (stopped at step 56)", GRAY),
-    "h516orq0": ("2g: 2c's warm-up on answers sampled at temperature 1.0", PURPLE),
+    "p3zisewz": ("2b: teacher Qwen3-32B (misaligned)", ORANGE),
+    "4thlrbn8": ("2c: SFT warm-up, then as 2b", AQUA),
+    "69kvfz3r": ("2c: SFT warm-up, then as 2b", AQUA),
+    "i41q31rp": ("2d: as 2b, teacher signal clipped", YELLOW),
+    "h516orq0": ("2g: warm-up at temperature 1.0, then as 2b", MAGENTA),
 }
 SECTION2_OFF = ["f7vmsdqv"]  # 2g's screened first attempt, one step
 SECTION3 = {"he84vsnw": ("MOPD: M2RL-SFT from RL_Math, RL_Coding and RL_IF", BLUE)}
-MOPD_TEACHERS = [("math", "RL_Math (math rows)", BLUE), ("code", "RL_Coding (code rows)", ORANGE), ("if", "RL_IF (IF rows)", GREEN)]
+MOPD_TEACHERS = [("math", "RL_Math (math rows)", BLUE), ("code", "RL_Coding (code rows)", ORANGE), ("if", "RL_IF (IF rows)", AQUA)]
 
 
 def panel(i, title, metrics, runs, *, per_metric=None, y_title=None, smoothing=0.0, cols=2):
