@@ -156,7 +156,11 @@ ray)
     echo "Ray is already up"
   else
     ray_down
-    "$RAY" start --head --disable-usage-stats < /dev/null
+    # UV_OFFLINE=1 for the raylet, so for every Ray worker it starts: each worker builds its uv environment from the
+    # cache the run's driver filled (the driver is not under Ray, so it stays online). On 2026-11-30 a dozen workers
+    # fetching at once got 403 Forbidden from GitHub (the skyrl-wheels and vllm-router release assets) and died, and
+    # the student's vLLM servers never came up. An offline build of the full environment took 10 s on b200-3.
+    UV_OFFLINE=1 "$RAY" start --head --disable-usage-stats < /dev/null
     sleep 5
     pgrep -x raylet >/dev/null || { echo "Ray did not come up: no raylet" >&2; exit 1; }
   fi
