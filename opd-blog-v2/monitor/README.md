@@ -2,8 +2,8 @@
 
 A small CPU VM in the project, `kyuds-opd-v2-monitor`, runs a loop that keeps one stage of `../config.sh`'s job table
 going: today stage 4, 1b-v2 (`../1-tml-v2/README.md`). It replaces the Mac-side watching that stalled whenever the Mac
-slept, and the gcloud login that expired every day: the VM calls GCP with its own service account. It is the backup
-for someone watching, not a replacement. Pause it before driving the stage by hand.
+slept. It calls GCP with a person's gcloud login, which lasts about 3 hours ("Credentials" below), so it covers a few
+hours, not a night. It is the backup for someone watching, not a replacement. Pause it before driving the stage by hand.
 
 **It is on-demand, not spot** (Daniel, 2026-11-29): the one machine that has to last the night must not be preempted
 itself. It is an `e2-medium`, about $0.03 an hour. Live migration keeps it up through host maintenance, and a systemd
@@ -93,7 +93,8 @@ scripts it started), `failures/<job>` (the restarts counted), and `started`, `do
 
 The VM's gcloud acts as its default compute service account, which has **no roles** in this project (the org does not
 give it Editor, checked 2026-11-29), and an Editor cannot grant it any. So the monitor acts as a person instead: log in on
-the VM once, as yourself. The login lasts about a day, as on the Mac, so it covers a night. ssh in:
+the VM as yourself. **The login lasts about 3 hours**, as on the Mac: one made at 2026-11-30 07:53 UTC was refused from
+11:15 UTC on (`Reauthentication failed`), so it does not cover a night. ssh in:
 
 ```bash
 gcloud compute ssh kyuds-opd-v2-monitor --zone us-central1-a
@@ -106,11 +107,14 @@ gcloud auth login --no-launch-browser
 ```
 
 Then run `up.sh --yes` again from the Mac: its checks pass, and it starts the loop. When the login expires, the loop's
-passes fail with an auth error in `monitor.log` until you log in on the VM again. The lasting fix is for a project owner to
-grant the service account `roles/compute.instanceAdmin.v1` and `roles/iam.serviceAccountUser`. Then no login is needed.
+passes fail with an auth error in `monitor.log` (`orchestrate.sh status failed`) and it does nothing until you log in on
+the VM again; the nodes and their jobs are not affected. The lasting fix is for a project owner to grant the service
+account `roles/compute.instanceAdmin.v1` and `roles/iam.serviceAccountUser`. Then no login is needed.
 
 ## What could go wrong
 
+- **The login expires after about 3 hours** ("Credentials"). From then on it neither restarts a job nor asks for a
+  preempted node until someone logs in on the VM again.
 - **The service account may lack a permission** (listing VMs, creating them, adding its ssh key). `up.sh` checks the first
   and the last before starting the loop. Creating VMs is first tried when a node is missing.
 - **Two drivers at once.** Someone running `02_setup_nodes.sh` or `orchestrate.sh run` from the Mac while the monitor acts
