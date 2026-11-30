@@ -13,7 +13,8 @@
 #                                    after that a node back from a preemption gets its jobs again on its own. A job
 #                                    that failed (not one cut off by a preemption) is started again at most
 #                                    MONITOR_MAX_RETRIES times in 6 hours, then left for a person.
-# With ~/monitor/pause present it only looks (ctl.sh pause): for when someone drives the stage by hand.
+# With ~/monitor/pause present it only looks (ctl.sh pause): for when someone drives the stage by hand. With
+# ~/monitor/hold present it asks for nodes and sets them up but starts no job (ctl.sh hold): for a smoke test by hand.
 set -uo pipefail
 MON_DIR="$(cd "$(dirname "$0")" && pwd)"
 KIT_DIR="$(cd "$MON_DIR/.." && pwd)"
@@ -90,6 +91,7 @@ done
 if [[ ${#need[@]} -gt 0 ]]; then setup_needed "${need[@]}"; fi
 
 # ---- jobs ----
+if [[ -f "$S/hold" ]]; then log "holding: nodes are asked for and set up, no job is started (ctl.sh release)"; exit 0; fi
 setup_busy=0; pid_alive "$GCP_STATE_DIR/setup.pid" && setup_busy=1
 ready=()
 for n in $nodes; do

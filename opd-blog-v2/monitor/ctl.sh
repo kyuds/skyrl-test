@@ -4,6 +4,8 @@
 #   bash skyrl-test/opd-blog-v2/monitor/ctl.sh log [n]    # the end of its log (default 60 lines)
 #   bash skyrl-test/opd-blog-v2/monitor/ctl.sh pause      # it keeps looking but does nothing (to drive by hand)
 #   bash skyrl-test/opd-blog-v2/monitor/ctl.sh resume
+#   bash skyrl-test/opd-blog-v2/monitor/ctl.sh hold       # it gets and sets up the nodes but starts no job
+#   bash skyrl-test/opd-blog-v2/monitor/ctl.sh release    # it starts the jobs again from its next pass
 #   bash skyrl-test/opd-blog-v2/monitor/ctl.sh stop       # stops its loop (systemd service); the VM stays up
 #   bash skyrl-test/opd-blog-v2/monitor/ctl.sh start
 # Stopping or deleting the VM itself: gcloud compute instances stop|delete kyuds-opd-v2-monitor.
@@ -26,7 +28,9 @@ case "$cmd" in
   log) mssh "tail -n ${2:-60} ~/monitor/monitor.log" ;;
   pause) mssh 'touch ~/monitor/pause && echo "paused: the monitor looks but does nothing until: ctl.sh resume"' ;;
   resume) mssh 'rm -f ~/monitor/pause && echo "resumed: it acts again from its next pass"' ;;
+  hold) mssh 'touch ~/monitor/hold && echo "holding: nodes are asked for and set up, no job starts until: ctl.sh release"' ;;
+  release) mssh 'rm -f ~/monitor/hold && echo "released: it starts jobs again from its next pass"' ;;
   stop) mssh 'sudo systemctl stop opd-monitor && echo "the loop is stopped; the VM is still up"' ;;
   start) mssh 'sudo systemctl start opd-monitor && systemctl is-active opd-monitor' ;;
-  *) echo "unknown command: $cmd (status, log, pause, resume, stop, start)" >&2; exit 2 ;;
+  *) echo "unknown command: $cmd (status, log, pause, resume, hold, release, stop, start)" >&2; exit 2 ;;
 esac

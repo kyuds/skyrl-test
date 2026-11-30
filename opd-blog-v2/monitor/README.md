@@ -76,6 +76,16 @@ bash skyrl-test/opd-blog-v2/monitor/ctl.sh pause
 bash skyrl-test/opd-blog-v2/monitor/ctl.sh resume
 ```
 
+Get and set up the nodes, but start no job (for a smoke test by hand), and let it go on afterwards:
+
+```bash
+bash skyrl-test/opd-blog-v2/monitor/ctl.sh hold
+```
+
+```bash
+bash skyrl-test/opd-blog-v2/monitor/ctl.sh release
+```
+
 On the VM: `~/monitor/monitor.log` (one `seen:` line a pass, plus every action), `create.log` and `setup.log` (the
 scripts it started), `failures/<job>` (the restarts counted), and `started`, `done` and `pause`.
 
