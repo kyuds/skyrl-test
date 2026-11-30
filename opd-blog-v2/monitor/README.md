@@ -2,8 +2,8 @@
 
 A small CPU VM in the project, `kyuds-opd-v2-monitor`, runs a loop that keeps one stage of `../config.sh`'s job table
 going: today stage 4, 1b-v2 (`../1-tml-v2/README.md`). It replaces the Mac-side watching that stalled whenever the Mac
-slept. It calls GCP with a person's gcloud login, which lasts about 3 hours ("Credentials" below), so it covers a few
-hours, not a night. It is the backup for someone watching, not a replacement. Pause it before driving the stage by hand.
+slept. It calls GCP with a person's gcloud login, which can expire within hours ("Credentials" below), so it may not
+cover a night. It is the backup for someone watching, not a replacement. Pause it before driving the stage by hand.
 
 **It is on-demand, not spot** (Daniel, 2026-11-29): the one machine that has to last the night must not be preempted
 itself. It is an `e2-medium`, about $0.03 an hour. Live migration keeps it up through host maintenance, and a systemd
@@ -93,8 +93,10 @@ scripts it started), `failures/<job>` (the restarts counted), and `started`, `do
 
 The VM's gcloud acts as its default compute service account, which has **no roles** in this project (the org does not
 give it Editor, checked 2026-11-29), and an Editor cannot grant it any. So the monitor acts as a person instead: log in on
-the VM as yourself. **The login lasts about 3 hours**, as on the Mac: one made at 2026-11-30 07:53 UTC was refused from
-11:15 UTC on (`Reauthentication failed`), so it does not cover a night. ssh in:
+the VM as yourself. **How long the login lasts varies**: one made at 2026-11-30 07:53 UTC was refused from 11:15 UTC
+on (`Reauthentication failed`, the Mac's login expired at about the same time), and one made at 16:45 UTC still worked
+6 hours later. The cause is not verified; a likely one is that the org's reauthentication clock counts from your last
+full sign-in in the browser, not from the gcloud login. So a login may not cover a night. ssh in:
 
 ```bash
 gcloud compute ssh kyuds-opd-v2-monitor --zone us-central1-a
@@ -113,7 +115,7 @@ account `roles/compute.instanceAdmin.v1` and `roles/iam.serviceAccountUser`. The
 
 ## What could go wrong
 
-- **The login expires after about 3 hours** ("Credentials"). From then on it neither restarts a job nor asks for a
+- **The login can expire within hours** ("Credentials"). From then on it neither restarts a job nor asks for a
   preempted node until someone logs in on the VM again.
 - **The service account may lack a permission** (listing VMs, creating them, adding its ssh key). `up.sh` checks the first
   and the last before starting the loop. Creating VMs is first tried when a node is missing.
