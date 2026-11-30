@@ -1,0 +1,10 @@
+# The config keys in which m4/run.sh gives the two vendors different values. One line per resolved key:
+# `key: NVIDIA's value vs AMD's value`. check_config.sh fails when these lines are not exactly the difference between
+# the two vendors' configs, so a difference cannot enter or leave unlisted. Lines that start with # are not compared.
+#
+#   weight_transfer_threshold_cuda_ipc_GB    the packed buffer of the weight sync. With SkyRL's default, 1 GiB, a sync of
+#                                            this model is 40 chunks, and on AMD the engines then hold wrong weights
+#                                            (plan/amd-support/results-2026-11-24-m4-weight-sync.md). 70 GiB makes a sync
+#                                            one chunk, which is healthy on AMD and does not fit a B200 beside its engine.
+#                                            On NVIDIA the default is right (its smoke of 2026-11-24), so it keeps it.
+generator.inference_engine.weight_transfer_threshold_cuda_ipc_GB: 1.0 vs 70.0

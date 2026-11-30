@@ -1,0 +1,33 @@
+# What m4/run.sh changes in milestone 3's run, ../m3/run.sh (the same model and recipe, synchronous and colocated on
+# one node). One line per resolved config key: `key: milestone 3's value -> this run's value`. check_config.sh fails
+# when these lines are not exactly the difference between the two, so a change cannot enter or leave unlisted.
+# Lines that start with # are not compared. Names, paths and the logger are bookkeeping and are not listed.
+#
+# Every line but one is one of the keys in which SkyRL's own fully-async DAPO recipe
+# (examples/train/algorithms/dapo/run_dapo_qwen3_1.7b_aime_fully_async.sh) differs from its synchronous one
+# (run_dapo_qwen3_1.7b_aime.sh) at main @ 9cbb1bc0, with that recipe's value:
+#   generator.batched, generator.use_conversation_multi_turn      the fully-async generator pauses and resumes single requests
+#   policy_loss_type, eps_clip_low, eps_clip_high                 rollout_is with the band (0.5, 5.0): the fully-async trainer
+#                                                                 refuses a loss that needs the old policy's log-probs
+#   off_policy_correction.sequence_mask_metric                    geometric, [0.99, 1.01] (the default bounds): stale rollouts
+#   fully_async.enabled, max_staleness_steps, num_parallel_generation_workers    8 steps, 144 groups in flight
+#   train_batch_size                                              equal to the mini-batch: a step is one optimizer step
+#   eval_interval                                                 5 of milestone 3's steps are 20 optimizer steps
+#   colocate_all                                                  the fully-async trainer refuses colocation
+# One line is not from that recipe pair, and is forced: num_warmup_steps. Milestone 3's 40 is half of its 80 optimizer
+# steps; this run has 20 optimizer steps, and Megatron's scheduler refuses a warmup that is not shorter than the run
+# (megatron/core/optimizer_param_scheduler.py:160). 10 is half of this run.
+# That the trainer and the engines are on two different nodes is not a config key (README.md, section 2.4).
+generator.batched: True -> False
+generator.use_conversation_multi_turn: True -> False
+trainer.algorithm.eps_clip_high: 0.28 -> 4.0
+trainer.algorithm.eps_clip_low: 0.2 -> 0.5
+trainer.algorithm.off_policy_correction.sequence_mask_metric: None -> 'geometric'
+trainer.algorithm.policy_loss_type: 'dual_clip' -> 'rollout_is'
+trainer.eval_interval: 5 -> 20
+trainer.fully_async.enabled: False -> True
+trainer.fully_async.max_staleness_steps: 4 -> 8
+trainer.fully_async.num_parallel_generation_workers: 768 -> 144
+trainer.placement.colocate_all: True -> False
+trainer.policy.optimizer_config.num_warmup_steps: 40 -> 10
+trainer.train_batch_size: 128 -> 32

@@ -1,0 +1,9 @@
+# What m5b/run.sh changes in SkyRL recipe examples/train/megatron/run_megatron_grpo_nemotron_3_5_lightning_30b.sh at
+# main @ 9cbb1bc0. One line per resolved config key: `key: the recipe value -> the run value`. common/check_configs.sh
+# fails when these lines are not exactly the difference between the two. Lines that start with # are not compared.
+# Names, paths and the logger are bookkeeping and are not listed.
+#
+# No checkpoint during the run: a checkpoint of this model is 60 GB and nothing reads it (plan/amd-support/plan-m5.md, 4.3).
+# 20 steps: goals.md, criterion M5 ("completes 20 GSM8K steps"); the recipe runs its 20 epochs.
+trainer.ckpt_interval: 10 -> -1
+trainer.max_training_steps: None -> 20
