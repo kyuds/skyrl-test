@@ -31,6 +31,10 @@ for job in "$@"; do
     progress="step ${step:-0/}"
     if [[ -n "$step" ]]; then progress="step ${step%%:*}/$total, ${step#*: }"; progress="${progress/step Step /step }"; fi
     progress="$progress, checkpoint $(cat "$STORE/ckpts/$job/latest_ckpt_global_step.txt" 2>/dev/null || echo 0)"
+  elif [[ -f "$STORE/curve/$job.status" ]]; then
+    # 1-tml-v2/curve.py rewrites it as it works: "step 35: sampling on 8 GPUs (21m)", "waiting for an export"
+    progress="$(cat "$STORE/curve/$job.status")"
+    if [[ $state != running ]]; then progress="was: $progress"; fi
   elif [[ -f "$STORE/teachers/$job.status" ]]; then
     # teachers/serve.py rewrites it every minute while it serves: "serving qwen3_32b:31000 ok (08:05Z)"
     progress="$(cat "$STORE/teachers/$job.status")"

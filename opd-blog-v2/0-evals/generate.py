@@ -1,6 +1,7 @@
 """Samples a model's answers to requests.jsonl with vLLM, on every GPU of the node: one process per engine of --tp
 GPUs, each with a share of the problems, so an 8-GPU node is 8 independent engines at --tp 1, or 4 at --tp 2 (no Ray;
-Qwen3-32B needs --tp 2 on an 80 GB H100, everything else fits one GPU).
+Qwen3-32B needs --tp 2 on an 80 GB H100, everything else fits one GPU). --gpu-ids limits it to some of the node's GPUs
+(1-tml-v2's eval curve uses the 4 its node's teacher leaves free).
 
     cd ~/SkyRL && uv run --isolated --extra fsdp python skyrl-test/opd-blog-v2/0-evals/generate.py \\
         --model Qwen/Qwen3-8B --requests <dir>/requests.jsonl --out <dir>/responses.jsonl \\
@@ -124,6 +125,9 @@ def main() -> None:
     parser.add_argument("--max-tokens", type=int, required=True)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--gpus", type=int, default=0, help="GPUs to use; 0 = every GPU on the node")
+    parser.add_argument(
+        "--gpu-ids", default="", help="which GPUs, comma-separated (e.g. 4,5,6,7); empty = the first --gpus of them"
+    )
     parser.add_argument("--tp", type=int, default=1, help="GPUs per engine (tensor parallelism)")
     parser.add_argument("--chunks", type=int, default=1, help="parts per engine, each saved as it finishes (resume)")
     parser.add_argument("--worker", type=int, default=-1, help=argparse.SUPPRESS)
@@ -134,7 +138,11 @@ def main() -> None:
         worker(args)
         return
 
-    gpus = args.gpus or int(subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True).stdout.count("GPU "))
+    ids = [x.strip() for x in args.gpu_ids.split(",") if x.strip()]
+    if not ids:
+        gpus = args.gpus or int(subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True).stdout.count("GPU "))
+        ids = [str(i) for i in range(gpus)]
+    gpus = len(ids)
     engines = gpus // args.tp
     if engines < 1:
         raise SystemExit(f"{gpus} GPUs found (nvidia-smi -L), {args.tp} needed per engine")
@@ -144,7 +152,7 @@ def main() -> None:
             print(f"shard {i} already sampled")
             continue
         cmd = [sys.executable, os.path.abspath(__file__), *sys.argv[1:], "--worker", str(i), "--num-workers", str(engines)]
-        devices = ",".join(str(i * args.tp + k) for k in range(args.tp))
+        devices = ",".join(ids[i * args.tp + k] for k in range(args.tp))
         procs[i] = subprocess.Popen(cmd, env=dict(os.environ, CUDA_VISIBLE_DEVICES=devices))
     failed = [i for i, p in procs.items() if p.wait() != 0]
     if failed:

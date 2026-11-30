@@ -56,7 +56,7 @@ for kind in $GCP_KINDS; do
   if [[ -z "${zones// /}" ]]; then echo "no zone offers $(kind_machine "$kind")" >&2; exit 1; fi
   echo "$zones" > "$STATE/zones.$kind"
   regions="$(tr ' ' '\n' <<<"$zones" | sed -E 's/-[a-z]$//' | grep . | sort -u | wc -l | tr -d ' ')"
-  echo "  $kind: up to $n x $(kind_machine "$kind"), $(node_name "$kind" 1) to -$n, in $(wc -w <<<"$zones" | tr -d ' ') zones of $regions regions"
+  echo "  $kind: up to $n x $(kind_machine "$kind"), $(node_name "$kind" "$(kind_first "$kind")") to -$(($(kind_first "$kind") + n - 1)), in $(wc -w <<<"$zones" | tr -d ' ') zones of $regions regions"
   echo "    $zones"
   TOTAL=$((TOTAL + n))
 done
@@ -98,7 +98,7 @@ rotated_zones() {
   local zones n off
   read -r -a zones < "$STATE/zones.$1"
   n=${#zones[@]}
-  off=$((($2 - 1) * n / $(kind_count "$1")))
+  off=$((($2 - $(kind_first "$1")) * n / $(kind_count "$1")))
   echo "${zones[@]:off}" "${zones[@]:0:off}"
 }
 # Asks for the node in each zone once. Returns 0 when it was created, 1 otherwise.
@@ -240,7 +240,7 @@ PIDS=()
 for kind in $GCP_KINDS; do
   n="$(kind_count "$kind")"
   [[ "$n" -gt 0 ]] || continue     # BSD seq counts down from 1 to 0
-  for id in $(seq 1 "$n"); do
+  for id in $(seq "$(kind_first "$kind")" "$(($(kind_first "$kind") + n - 1))"); do
     ( set +e; worker "$kind" "$id" ) &
     PIDS+=($!)
   done

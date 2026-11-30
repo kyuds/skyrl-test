@@ -19,6 +19,11 @@ fi
 # The most nodes of each kind. Each node has a fixed name, so these are hard caps. 0 turns a kind off.
 GCP_H100_NODES="${GCP_H100_NODES:-7}"   # 4 for the H100 runs, 3 that serve their teachers (h100-5 to h100-7)
 GCP_B200_NODES="${GCP_B200_NODES:-2}"
+# The id of each kind's first node: 01_create_nodes.sh asks for <kind>-<first> to <kind>-<first + count - 1>. 1-tml-v2
+# asks for b200-3 to b200-5 (GCP_B200_FIRST_ID=3), so its nodes are not taken for the b200-1 and b200-2 of the job
+# table's stages 1 to 3.
+GCP_H100_FIRST_ID="${GCP_H100_FIRST_ID:-1}"
+GCP_B200_FIRST_ID="${GCP_B200_FIRST_ID:-1}"
 GCP_H100_MACHINE_TYPE="${GCP_H100_MACHINE_TYPE:-a3-highgpu-8g}"
 GCP_B200_MACHINE_TYPE="${GCP_B200_MACHINE_TYPE:-a4-highgpu-8g}"
 # Zones. Empty asks gcloud for every zone in every region that offers the machine type. A space-separated list
@@ -33,6 +38,7 @@ GCP_KINDS="h100 b200"
 kind_machine() { case "$1" in h100) echo "$GCP_H100_MACHINE_TYPE" ;; b200) echo "$GCP_B200_MACHINE_TYPE" ;; esac; }
 kind_disk()    { case "$1" in h100) echo "$GCP_H100_BOOT_DISK_TYPE" ;; b200) echo "$GCP_B200_BOOT_DISK_TYPE" ;; esac; }
 kind_count()   { case "$1" in h100) echo "$GCP_H100_NODES" ;; b200) echo "$GCP_B200_NODES" ;; esac; }
+kind_first()   { case "$1" in h100) echo "$GCP_H100_FIRST_ID" ;; b200) echo "$GCP_B200_FIRST_ID" ;; esac; }
 
 # How long 01_create_nodes.sh keeps asking, and how it paces itself.
 GCP_TIMEOUT_SECS="${GCP_TIMEOUT_SECS:-14400}"       # 4 hours

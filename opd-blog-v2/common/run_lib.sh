@@ -296,7 +296,10 @@ v2_launch() {
   env -u HF_TOKEN -u HUGGING_FACE_HUB_TOKEN uv run --isolated --extra fsdp --with math-verify==0.9.0 \
     python "$V2_KIT/common/kit_main.py" "$mode" "${OVERRIDES[@]}"
   if [[ $SMOKE == 1 ]]; then
-    rm -rf "${CKPT_ROOT:?}/$RUN" "${EXPORT_ROOT:?}/$RUN"
+    # V2_SMOKE_KEEP_EXPORTS=1 keeps a smoke run's exports for others to read: 1-tml-v2's smoke test scores them on
+    # other nodes after the run ends (1-tml-v2/opd.sh deletes them when its next smoke test starts).
+    rm -rf "${CKPT_ROOT:?}/$RUN"
+    if [[ "${V2_SMOKE_KEEP_EXPORTS:-0}" != 1 ]]; then rm -rf "${EXPORT_ROOT:?}/$RUN"; fi
     echo "=== $RUN passed"
     return 0
   fi

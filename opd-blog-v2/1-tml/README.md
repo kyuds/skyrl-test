@@ -1,5 +1,7 @@
 # Section 1: on-policy distillation as Thinking Machines ran it
 
+1b's rerun with an eval curve scored off the trainer, at Thinking Machines' sampling, is [`../1-tml-v2/`](../1-tml-v2/README.md).
+
 Thinking Machines' [post][blog] SFTs Qwen3-8B-Base on 400k OpenThoughts-3 prompts (60% on AIME 2024), then distills it
 from Qwen3-8B in about 150 steps (70%). This section recreates both steps.
 

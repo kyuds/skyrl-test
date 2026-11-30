@@ -47,6 +47,8 @@ came from, and in a table with links in that folder's README.** Nothing in `comm
 | [`gcp/`](gcp/README.md) | Getting, setting up, and stopping the nodes |
 | [`data/`](data/README.md) | RL prompts, AIME, and the pretokenized SFT data |
 | [`0-evals/`](0-evals/README.md) ... [`3-mopd/`](3-mopd/README.md) | One folder per section: run scripts and a README with every setting |
+| [`1-tml-v2/`](1-tml-v2/README.md) | 1b again (stage 4, on b200-3 to b200-5), with its eval taken off the trainer: every 5th step's export scored on two other nodes at Thinking Machines' sampling, 32 samples a problem |
+| [`monitor/`](monitor/README.md) | A small on-demand CPU VM that keeps a stage going while nobody watches: asks for its nodes, sets them up, starts and restarts its jobs |
 | `common/` | What every job shares on the node: the paths and keys (`00_env.sh`), the OPD recipe and SFT launcher (`run_lib.sh`), the job runner (`job.sh`, `chain.sh`, `job_report.sh`), the trainer entrypoint (`kit_main.py`), the model fixer (`fix_base_settings.py`), export uploads |
 
 ## The plan

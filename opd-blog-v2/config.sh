@@ -34,13 +34,15 @@ M2RL_IF=Jackwang111/M2RL-RL_IF
 # 2026-11-13 at 08:03Z with europe-west2-b out of capacity, and the RL teachers moved to h100-2 in exchange. The RL
 # teachers serve MOPD's student on h100-4. Section 2's runs keep their teacher on 4 of their node's 8 GPUs
 # (2-alignment/opd.sh), so 2a, 2b and 2d ran at once, one per node; except 2g, whose Qwen3-32B is served from h100-7
-# (4 engines of 2 GPUs) so its student has all 8 of h100-2's.
+# (4 engines of 2 GPUs) so its student has all 8 of h100-2's. 1b-v2 (1-tml-v2/) scores against Qwen3-8B on 4 GPUs of
+# b200-4; the other 4 score its eval curve.
 V2_TEACHER_SERVERS="${V2_TEACHER_SERVERS:-
 qwen3_8b      h100-6  31000  $QWEN3_8B   8  1
 rl_math    h100-2  31001  $M2RL_MATH  4  1
 rl_coding  h100-2  31002  $M2RL_CODE  2  1
 rl_if      h100-2  31003  $M2RL_IF    2  1
 qwen3_32b  h100-7  31004  $QWEN3_32B  4  2
+qwen3_8b_v2  b200-4  31010  $QWEN3_8B   4  1
 }"
 # The longest sequence a served teacher scores: a 2,048-token prompt and a 16,384-token answer, sections 2 and 3's
 # lengths, plus one. A run with longer ones is refused (common/run_lib.sh, v2_remote_teacher).
@@ -81,6 +83,10 @@ v2_teacher_field() { echo "$V2_TEACHER_SERVERS" | awk -v k="$1" -v c="$2" '$1 ==
 # model comes from the Hub, so it waits for nothing. 2g follows it on h100-2: its own answers from Qwen3-32B, sampled
 # at temperature 1.0, then its warm-up, then its OPD, scoring against Qwen3-32B served from h100-7
 # (serve_teachers_h100_7: it never ends, and nothing follows it there).
+# Stage 4 is 1b-v2 (1-tml-v2/README.md) on three new B200s, b200-3 to b200-5 (gcp/config.sh, GCP_B200_FIRST_ID): 1b
+# again, its eval taken off the trainer. b200-3 trains and runs the eval curve's hub, then scores the last export at 64
+# samples; b200-4 serves the teacher and scores exports on its other 4 GPUs; b200-5 scores exports on all 8. Its jobs
+# wait for nothing: 1a comes from the Hub, and the curve's jobs wait, inside, for the teacher and the exports.
 V2_JOBS="${V2_JOBS:-
 1 b200-2 sft_1a_qwen3_8b_base_ot3             -                                       1-tml/sft.sh
 1 b200-2 eval_qwen3_32b_math                  -                                       0-evals/run.sh eval_qwen3_32b_math Qwen/Qwen3-32B qwen math
@@ -113,6 +119,10 @@ V2_JOBS="${V2_JOBS:-
 3 h100-6 eval_sft_1a                          sft_1a_qwen3_8b_base_ot3                0-evals/run.sh eval_sft_1a kit:sft_1a_qwen3_8b_base_ot3 qwen math
 3 b200-2 opd_1b_ot3sft8b_from_qwen3_8b        sft_1a_qwen3_8b_base_ot3,eval_qwen3_8b_math 1-tml/opd.sh
 3 b200-2 eval_opd_1b_final                    opd_1b_ot3sft8b_from_qwen3_8b           0-evals/run.sh eval_opd_1b_final run:opd_1b_ot3sft8b_from_qwen3_8b qwen math
+4 b200-3 opd_1b_v2_ot3sft8b_from_qwen3_8b     -                                       1-tml-v2/opd.sh
+4 b200-3 eval_opd_1b_v2_final_tml             opd_1b_v2_ot3sft8b_from_qwen3_8b        0-evals/run.sh eval_opd_1b_v2_final_tml run:opd_1b_v2_ot3sft8b_from_qwen3_8b tml math
+4 b200-4 eval_curve_1b_v2_b200_4              -                                       1-tml-v2/teacher_and_eval.sh b200-4
+4 b200-5 eval_curve_1b_v2_b200_5              -                                       1-tml-v2/eval.sh b200-5
 }"
 
 # Fewer nodes: move a node's jobs onto another one, e.g. with 3 H100s (README.md, "Fewer nodes"):

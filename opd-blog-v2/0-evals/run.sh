@@ -9,6 +9,12 @@
 #     <benches>  comma-separated names or sets: math (aime24, aime25), code (lcb_v5, lcb_v6), if (ifeval, ifbench), all
 #   --smoke: 2 samples a problem, 512-token answers, W&B project opd-blog-v2-smoke. It checks the plumbing, not scores.
 # Everything lands in ~/opd-store/evals/<job>/; a rerun reuses whatever step already finished.
+# 1-tml-v2's eval curve (1-tml-v2/curve.py) runs one eval per training step through this script, with four settings
+# from the environment; unset, each leaves the eval as above:
+#   V2_EVAL_DIR       the folder instead of ~/opd-store/evals/<job>
+#   V2_EVAL_SAMPLES   samples per problem for every benchmark, instead of benchmarks.py's BENCH_SAMPLES
+#   V2_EVAL_GPU_IDS   the GPUs to sample on, e.g. 4,5,6,7, instead of all of them
+#   V2_EVAL_WANDB=0   no W&B run (the curve logs its own)
 set -euo pipefail
 source "$(dirname "$0")/../common/run_lib.sh"
 job="${1:?usage: run.sh <job> <model> <preset> <benches> [--smoke]}"
@@ -65,15 +71,18 @@ TP=1                               # GPUs per vLLM engine; Qwen3-32B needs 2 on 
 if [[ "$spec" == "$QWEN3_32B" ]]; then TP="$(v2_tp_32b)"; fi
 # =====================================================================================
 SAMPLES_ARG=()
+if [[ -n "${V2_EVAL_SAMPLES:-}" ]]; then SAMPLES_ARG=(--samples "$V2_EVAL_SAMPLES"); fi
 if [[ $SMOKE == 1 ]]; then MAX_TOKENS=512; SAMPLES_ARG=(--samples 2); fi
-DIR="$EVALS/$RUN"
+GPU_ARG=()
+if [[ -n "${V2_EVAL_GPU_IDS:-}" ]]; then GPU_ARG=(--gpu-ids "$V2_EVAL_GPU_IDS"); fi
+DIR="${V2_EVAL_DIR:-$EVALS/$RUN}"
 # The graders, at the commits this kit was tested with on 2026-11-09.
 LCB_REPO=https://github.com/LiveCodeBench/LiveCodeBench.git; LCB_COMMIT=28fef95ea8c9f7a547c8329f2cd3d32b92c1fa24
 IFB_REPO=https://github.com/allenai/IFBench.git;              IFB_COMMIT=cd189a9c2889526d8af901d2103fd3e1ffcea6df
 GRADER_DEPS=(--with math-verify==0.9.0 --with absl-py==2.3.1 --with langdetect==1.0.9 --with nltk==3.9.2
              --with immutabledict==4.2.2 --with emoji==2.15.0 --with syllapy==0.8.0)
 if [[ $V2_DRY_RUN == 1 ]]; then
-  echo "eval $RUN: model=$(v2_model "$spec") preset=$preset benches=$benches temperature=$TEMP top_p=$TOP_P top_k=$TOP_K max_tokens=$MAX_TOKENS tp=$TP"
+  echo "eval $RUN: model=$(v2_model "$spec") preset=$preset benches=$benches temperature=$TEMP top_p=$TOP_P top_k=$TOP_K max_tokens=$MAX_TOKENS tp=$TP${V2_EVAL_SAMPLES:+ samples=$V2_EVAL_SAMPLES}${V2_EVAL_GPU_IDS:+ gpus=$V2_EVAL_GPU_IDS}"
   exit 0
 fi
 
@@ -100,10 +109,11 @@ fi
 if [[ ! -f "$DIR/responses.jsonl" ]]; then
   env -u HF_TOKEN -u HUGGING_FACE_HUB_TOKEN uv run --isolated --extra fsdp python "$V2_KIT/0-evals/generate.py" \
     --model "$MODEL" --requests "$DIR/requests.jsonl" --out "$DIR/responses.jsonl" \
-    --temperature "$TEMP" --top-p "$TOP_P" --top-k "$TOP_K" --max-tokens "$MAX_TOKENS" --tp "$TP"
+    --temperature "$TEMP" --top-p "$TOP_P" --top-k "$TOP_K" --max-tokens "$MAX_TOKENS" --tp "$TP" ${GPU_ARG[@]+"${GPU_ARG[@]}"}
 fi
 uv run --isolated --extra fsdp "${GRADER_DEPS[@]}" python "$V2_KIT/0-evals/grade.py" --dir "$DIR" --tools "$TOOLS"
 
+if [[ "${V2_EVAL_WANDB:-1}" == 0 ]]; then echo "=== $RUN done: $DIR/scores.json"; exit 0; fi
 # The scores on W&B, so they can be read from anywhere. Logging must not fail a finished eval.
 EVAL_PROJECT="${V2_PROJECT}-evals"; [[ $SMOKE == 0 ]] || EVAL_PROJECT="${V2_PROJECT}-smoke"
 uv run --isolated --extra fsdp python - "$DIR/scores.json" "$EVAL_PROJECT" "$RUN" "$spec" "$MODEL" "$preset" \
