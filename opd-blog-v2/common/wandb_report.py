@@ -118,6 +118,11 @@ def section2():
         ("AIME 2025 (in-training eval)", "eval/aime-2025/avg_score", "accuracy"),
         ("Eval answer length (tokens)", "eval/all/generate/avg_num_tokens", "tokens"),
         ("Student entropy, per token", "policy/policy_entropy", "nats"),
+        ("Informativeness: mean log-ratio on right rollouts minus on wrong ones", "opd/teacher/_/informativeness", "nats"),
+        ("Overlap ratio: student's top 16 tokens also in the teacher's top 16", "opd/teacher/_/overlap_ratio", "share"),
+        ("Overlap-token advantage", "opd/teacher/_/overlap_token_advantage", "nats"),
+        ("Log-ratio (teacher minus student), 1st percentile", "opd/teacher/_/log_ratio_p01", "nats"),
+        ("Seconds a step waits for the teacher", "opd/teacher_time_exposed", "s"),
     ]
     panels = [panel(i, t, [m], SECTION2, y_title=y) for i, (t, m, y) in enumerate(metrics)]
     return [

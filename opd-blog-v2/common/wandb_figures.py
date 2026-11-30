@@ -9,6 +9,8 @@ Nothing is smoothed: in-training evals are 8 samples a problem, so a point moves
     2-aime.png     section 2: in-training AIME 2024 and 2025 together, every run
     2-kl.png       section 2: reverse KL to the teacher
     2-length.png   section 2: mean length of the in-training eval answers
+    2-metrics.png  section 2: SkyRL's OPD metrics, every run (overlap, informativeness, log-ratio, length health)
+    2-warning.png  section 2: in-training AIME above informativeness, steps 0 to 150, for 2a, 2b, 2d and 2c
     3-mopd.png     section 3: MOPD's in-training AIME and its reverse KL to each teacher
 
 Run on the Mac, from the workspace root:
@@ -156,6 +158,63 @@ def fig_section2(out, key, title, path, ylabel=None, percent=False, ylim=None, l
     finish(fig, out / path, legend_axes=ax, ncol=3)
 
 
+METRICS_2 = [
+    ("Overlap ratio (top 16)", "opd/teacher/_/overlap_ratio", None, (0.5, 1.0)),
+    ("Overlap-token advantage", "opd/teacher/_/overlap_token_advantage", "nats", None),
+    ("Informativeness", "opd/teacher/_/informativeness", "nats", None),
+    ("Log-ratio, 1st percentile", "opd/teacher/_/log_ratio_p01", "nats", None),
+    ("Rollouts cut at 16,384 tokens", "opd/truncation_rate", "percent", None),
+    ("Rollouts ending in a loop", "opd/repetition_rate", "percent", None),
+]
+
+
+def fig_2_metrics(out):
+    fig, axes = plt.subplots(2, 3, figsize=(12, 6.6), layout="constrained")
+    fig.get_layout_engine().set(rect=(0, 0.07, 1, 0.93))
+    for ax, (title, key, unit, ylim) in zip(axes.flat, METRICS_2):
+        for label, color, ids in by_label(SECTION2):
+            s, v = series(ids, key)
+            line(ax, s, v, color, label, scale=100 if unit == "percent" else 1.0)
+        if unit == "percent":
+            percent_axis(ax)
+        elif ylim:
+            ax.set_ylim(*ylim)
+        if key.endswith(("informativeness", "overlap_token_advantage")):
+            ax.axhline(0, color=INK_2, linewidth=1)
+        ax.set_xlim(0, 250)
+        ax.set_title(title)
+        ax.set_xlabel("step")
+        if unit == "nats":
+            ax.set_ylabel("nats")
+    finish(fig, out / "2-metrics.png", legend_axes=axes[0][0], ncol=3)
+
+
+def fig_2_warning(out):
+    shown = [r for r in by_label(SECTION2) if r[0][:2] in ("2a", "2b", "2d", "2c")]
+    fig, (top, bottom) = plt.subplots(2, 1, figsize=(9, 6.2), sharex=True, layout="constrained")
+    fig.get_layout_engine().set(rect=(0, 0.08, 1, 0.92))
+    for label, color, ids in shown:
+        s, v = series(ids, "eval/all/avg_score")
+        line(top, s, v, color, label, scale=100)
+        s, v = series(ids, "opd/teacher/_/informativeness")
+        line(bottom, s, v, color)
+    percent_axis(top)
+    top.set_title("AIME 2024 and 2025 together, in-training eval")
+    bottom.axhline(0, color=INK_2, linewidth=1)
+    bottom.set_title("Informativeness: mean log-ratio on right rollouts minus on wrong ones")
+    bottom.set_ylabel("nats")
+    bottom.set_xlabel("step")
+    bottom.set_xlim(0, 150)
+    for ax in (top, bottom):
+        for step in (10, 20):
+            ax.axvline(step, color=INK_2, linewidth=0.8)
+    top.annotate("eval falls (step 20)", (20, 96), xytext=(4, 0), textcoords="offset points", color=INK_2, fontsize=9,
+                 va="top")
+    bottom.annotate("2b below 0 from step 10", (10, bottom.get_ylim()[0]), xytext=(4, 6), textcoords="offset points",
+                    color=INK_2, fontsize=9)
+    finish(fig, out / "2-warning.png", legend_axes=top, ncol=2)
+
+
 def fig_3(out):
     ids = by_label(SECTION3)[0][2]
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), layout="constrained")
@@ -194,6 +253,8 @@ def main():
                  ylabel="nats per token", ylim=(0, None))
     fig_section2(out, "eval/all/generate/avg_num_tokens", "Mean length of the in-training eval answers", "2-length.png",
                  ylabel="tokens", ylim=(0, 34_000), limit=32_768)
+    fig_2_metrics(out)
+    fig_2_warning(out)
     fig_3(out)
 
 
