@@ -1,0 +1,18 @@
+# What m3-long/run.sh changes in milestone 3's config (../../m3/run.sh): twice the batch, 50 steps, and checkpoints to
+# resume from. Nothing else.
+# One line per resolved config key: `key: milestone 3's value -> this experiment's value`. common/check_configs.sh fails
+# when these lines are not exactly the difference between the two configs. Lines that start with # are not compared.
+# Names, paths and the logger are bookkeeping and are not listed.
+#
+# The batch: 256 prompts x 16 samples = 4,096 rollouts a step, in mini-batches of 64 prompts, so a training step stays
+#   4 optimizer steps and each gradient is the mean over 1,024 rollouts (plan/amd-support/plan-m3-long.md, 3).
+# 50 steps: Charlie, 2026-11-30.
+# Checkpoints after steps 10, 20, 30, 40 and 50, the latest one kept, and a second launch resumes from it: the run is
+#   28 to 47 hours on machines that can be taken away (plan-m3-long.md, 5). They change nothing a run that is never
+#   launched twice computes.
+trainer.ckpt_interval: -1 -> 10
+trainer.max_ckpts_to_keep: 3 -> 1
+trainer.max_training_steps: 20 -> 50
+trainer.policy_mini_batch_size: 32 -> 64
+trainer.resume_mode: None -> 'latest'
+trainer.train_batch_size: 128 -> 256

@@ -12,9 +12,10 @@ VENDOR="${1:?usage: chain.sh <amd|nvidia> <milestone>:<run number> ...}"; shift
 case "$VENDOR" in
   amd)
     STORE="${KIT_STORE:-/root/amd-milestones}"
-    # A pod can disappear without warning: after every run the logs and the TensorBoard files are copied to the
-    # shared volume, one directory per chain.
-    SAVE="${KIT_SAVE:-/mnt/shared/skyrl-amd-milestones/$(date -u +%Y%m%d-%H%M)}" ;;
+    # A pod can disappear without warning: after every run, and every 10 minutes while one is up, the logs and the
+    # TensorBoard files are copied to the shared volume, one directory per chain. The pod's name is in the
+    # directory's name: two pods that start in the same minute would otherwise write one `status` file.
+    SAVE="${KIT_SAVE:-/mnt/shared/skyrl-amd-milestones/$(date -u +%Y%m%d-%H%M)-$(hostname)}" ;;
   nvidia)
     STORE="${KIT_STORE:-/work/store}"
     SAVE="${KIT_SAVE:-}" ;;                 # nothing to copy: <store>/logs is on the node's boot disk already
@@ -56,7 +57,7 @@ for item in "$@"; do
   fi
   echo "$(date -u +%FT%TZ) $run start | GB in use per GPU: $(gpus)" >> "$STATUS"
   # GPU memory once a minute while the run is up: which GPUs hold it, and how much (GB per GPU, in GPU order).
-  ( while true; do echo "$(date -u +%H:%M:%S) $(gpus)"; sleep 60; done ) > "$LOGS/$run.gpu_memory" 2>&1 &
+  ( n=0; while true; do echo "$(date -u +%H:%M:%S) $(gpus)"; n=$((n + 1)); if (( n % 10 == 0 )); then save; fi; sleep 60; done ) >> "$LOGS/$run.gpu_memory" 2>&1 &
   watcher=$!
   rc=0
   bash "$AMD_DIR/$milestone/run.sh" "$VENDOR" "$number" || rc=$?

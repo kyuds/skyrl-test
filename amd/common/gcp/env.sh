@@ -1,6 +1,8 @@
 # Sourced by the scripts of this folder, which run on your Mac. The node makes the NVIDIA runs of the milestones
 # (../../m0 to ../../m3) and milestone 0's GPU test file. It is one spot VM with 8 x B200, asked
-# for and driven by the shared scripts of ../../../opd-blog-v2/gcp (01_create_nodes.sh, config.sh), with these settings.
+# for and driven by the scripts of shared/ (01_create_nodes.sh, config.sh, down.sh, vm_startup.sh), with these settings.
+# shared/ is a copy of opd-blog-v2/gcp/ on this repository's branch opd-blog-v2 at 6f4df54 (2026-11-30): the scripts
+# the OPD kit drives its own nodes with. The copy is here so that this folder works on its own branch.
 # An experiment with nodes of its own sources its folder's gcp_env.sh first (../../m1-2node, ../../m3, ../../codecontest):
 # that file sets the node prefix, the number of nodes, the state directory and NODE, and the values below are the defaults.
 # The project id is read from your gcloud config and is never written into this public repo.
@@ -9,12 +11,12 @@ export GCP_H100_NODES=0                       # B200 only: milestone 1's trainer
 export GCP_B200_NODES="${GCP_B200_NODES:-1}"
 export GCP_NODE_PREFIX="${GCP_NODE_PREFIX:-kyuds-amd-ref}"          # the node is kyuds-amd-ref-b200-1
 export GCP_STATE_DIR="${GCP_STATE_DIR:-$HOME/amd-nvidia-ref-gcp}"   # on this Mac, outside the repo
-export GCP_BOOT_DISK_GB=1000
+export GCP_BOOT_DISK_GB="${GCP_BOOT_DISK_GB:-1000}"   # an experiment's gcp_env.sh may ask for more (../../m3-long)
 export GCP_TAGS="b200-train,kyuds-amd-ref"
 NODE="${NODE:-b200-1}"                     # which node the ssh, setup, push and pull scripts act on
 KIT_GCP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AMD_DIR="$(cd "$KIT_GCP_DIR/../.." && pwd)"                 # skyrl-test/amd
-SHARED_GCP_DIR="$(cd "$AMD_DIR/../opd-blog-v2/gcp" && pwd)"
+SHARED_GCP_DIR="$KIT_GCP_DIR/shared"
 source "$SHARED_GCP_DIR/config.sh"
 
 # What runs on the node.

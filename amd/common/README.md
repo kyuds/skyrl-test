@@ -12,6 +12,7 @@ to, reads the runs back from W&B, renders the AMD pod, and holds the scripts of 
 |---|---|---|
 | [`run_lib.sh`](run_lib.sh) | Sourced by each milestone's `run.sh`. Turns the block into SkyRL config overrides and launches the run. Every milestone passes the same 83 settings through it; a run script adds what only its milestone has (`MORE`, `EXPORTS`). **Everything that differs between the vendors is in its function `kit_init`**: paths, the launcher, the logger, Ray's GPU mask. It also names the run, makes the dataset when it is missing, and says how each vendor runs a script or a GPU test file of the kit (used by `../m0/gradient/`) | The training machine |
 | [`chain.sh`](chain.sh) | Makes several runs one after the other: `chain.sh <amd\|nvidia> m0:1 m0:2 m1:1` starts `../m0/run.sh` twice and `../m1/run.sh` once. Writes one line per start and end to `<store>/logs/status`, samples GPU memory once a minute into `<store>/logs/<run>.gpu_memory`, and clears the GPUs after each run. On AMD it copies the logs and the TensorBoard files to the shared volume after every run, because a pod can disappear | The training machine |
+| [`chain_after.sh`](chain_after.sh) | Starts a chain when the one under way has ended: `chain_after.sh <amd\|nvidia> <run to wait for> <milestone>:<n> ...` reads `<store>/logs/status` and starts `chain.sh` with the items if the named run ended with exit 0. Starts nothing after another exit code, or if `<store>/logs/chain_after.cancel` exists. For a second run on the machine of the first with nobody at the keyboard (`../m3-long/`) | The training machine |
 | [`check_configs.sh`](check_configs.sh), `check_configs.py` | The config check, with SkyRL's own parser and validators. For every milestone: `run.sh` resolves to one config on both vendors. For milestones 0 and 1: that config is the one of the AMD runs already made. For milestones 2 to 5b: it is SkyRL's own recipe with exactly the changes listed in the milestone's `reference/changes_from_recipe.txt`; for 5a also milestone 3's config with router replay on. Then it prints every key in which milestone 0 differs from 1, and 1 from 2 | The Mac |
 | [`check_all.sh`](check_all.sh) | **One command for everything that can be checked on the Mac**: every script parses, `pod.sh` renders every experiment's pod, `check_configs.sh`, and the config checks of the kits held against another kit or recipe (`../m1-2node/`, `../m4/`, `../codecontest/`). Prints one line a step and `ALL PASS` | The Mac |
 | [`pod.sh`](pod.sh), [`pod.yaml`](pod.yaml), [`pod-pair.yaml`](pod-pair.yaml) | **The AMD pod of every experiment**, one definition: `pod.sh <name>` prints the manifest of one pod with 8 MI355X, `pod.sh --pair <name>` the Job of two pods on two nodes, for `kubectl apply -f -`. The experiments differ in the pod's name and, by round, in the image (`--image`); its header lists both. Section 3 | The Mac |
@@ -23,6 +24,7 @@ to, reads the runs back from W&B, renders the AMD pod, and holds the scripts of 
 | [`wandb_report.py`](wandb_report.py) | Makes the runs of both vendors easy to compare on W&B, for every experiment at once. Tags each run by what its name says (experiment, vendor, hardware, and one of `main-run`, `variant`, `smoke`, `incomplete`, `failed-attempt`), renames a run that died before its first step to `<name>_failed_attempt<N>`, and writes one draft W&B report with a section per experiment: AMD in reds, NVIDIA in blues, the same panels. Sends tags and names only, so it is safe on a run that is training. Run it again after every upload | The Mac |
 | [`wandb_table.py`](wandb_table.py) | Prints one table per experiment, a column per run and the same rows in each, from the scalars the report draws. A round-3 experiment (`--experiment m0-r3`, AMD only) takes its NVIDIA columns from round 2's project (`also` in `wandb_report.py`'s list), as its report section and figure do. Judges nothing: the bounds are in each experiment's `compare.py`. `--through-step N` gives a like-for-like table while a run is training | The Mac |
 | [`wandb_figures.py`](wandb_figures.py) | Draws one PNG per experiment from the same scalars: six small panels, both vendors on the same axes, AMD orange and NVIDIA blue. For the markdown results page in the workspace, which cannot show a W&B panel | The Mac |
+| [`wandb_reply_figures.py`](wandb_reply_figures.py) | The figures of the summary for the PR (`plan/amd-support/pr-reply-amd-verification.md` in the workspace): the training reward on AMD alone, one panel an experiment, and reward and eval score of AMD against NVIDIA, on axes that span the whole range of the quantity. Latest round of each experiment, AMD engines on `TRITON_ATTN`. Reads `m3-long`'s AMD runs from TensorBoard files while they are still training | The Mac |
 | [`gcp/`](gcp/) | The NVIDIA node: section 2 | The Mac; `node_setup.sh` on the VM |
 
 Where a run's output goes (`run_lib.sh`, `kit_init`):
@@ -33,7 +35,7 @@ Where a run's output goes (`run_lib.sh`, `kit_init`):
 | Store (`KIT_STORE`) | `/root/amd-milestones` | `/work/store` |
 | Run log | `<store>/logs/<run>.log`: the launch line, the environment and every override, then SkyRL's output | The same |
 | Status of a chain | `<store>/logs/status` | The same; `<store>/logs` is on the node's boot disk |
-| Copy that outlives the machine (`KIT_SAVE`) | `/mnt/shared/skyrl-amd-milestones/<time the chain started>/`, after every run | None: the boot disk survives a preemption |
+| Copy that outlives the machine (`KIT_SAVE`) | `/mnt/shared/skyrl-amd-milestones/<time the chain started>-<pod>/`, after every run and every 10 minutes during one | None: the boot disk survives a preemption |
 | Metrics | TensorBoard files in `<store>/tb/<run>`, uploaded afterwards | W&B, the project named in the milestone's `run.sh` |
 | Data | `<store>/data/`: GSM8K or the DAPO files, made on the first run with SkyRL's own scripts | The same |
 | Checkpoints | Deleted after the run | The same |
@@ -51,7 +53,7 @@ or of the chain:
 
 ## 2. The NVIDIA node (`gcp/`)
 
-Spot VMs with 8x B200 on GCP, asked for and driven by the shared scripts of `../../opd-blog-v2/gcp/` under the
+Spot VMs with 8x B200 on GCP, asked for and driven by the scripts of `gcp/shared/` (a copy of `opd-blog-v2/gcp/` on this repository's branch `opd-blog-v2` at `6f4df54`) under the
 settings of [`gcp/env.sh`](gcp/env.sh). An experiment with nodes of its own sources its folder's `gcp_env.sh` first,
 which names its nodes, their number and the SkyRL commit (`../README.md`, section 3, has every experiment's nodes). The runs are made in a Docker container of SkyRL's NVIDIA CI image, with
 SkyRL at the pinned commit (`main` @ `d030fe18`) and the milestone folders with `amd/common` copied into it. The VM

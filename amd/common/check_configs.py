@@ -12,7 +12,9 @@ key by key, leaving out bookkeeping (names, paths, the logger):
      ../m<N>/reference/changes_from_recipe.txt, each `key: recipe's value -> the run's value`. A change that is not
      listed there, or a listed one that is gone, fails the check;
   4. milestone 5a is milestone 3 with router replay on: the keys in which the two differ must be exactly the lines of
-     ../m5a/reference/changes_from_m3.txt, and m5a with KIT_R3=off must resolve to milestone 3's config.
+     ../m5a/reference/changes_from_m3.txt, and m5a with KIT_R3=off must resolve to milestone 3's config. m3-long is
+     milestone 3 with twice the batch, 50 steps and checkpoints, held to ../m3-long/reference/changes_from_m3.txt
+     in the same way.
 
 It then prints how milestone 0's config differs from milestone 1's, and milestone 1's from milestone 2's. Needs a
 SkyRL checkout with its .venv; no GPU, no data, nothing downloaded.
@@ -26,6 +28,9 @@ import sys
 
 from skyrl.train.config import SkyRLTrainConfig
 from skyrl.train.entrypoints.main_base import validate_cfg
+
+# The milestones that are milestone 3 with a listed set of changes (<milestone>/reference/changes_from_m3.txt).
+HELD_TO_M3 = ("m5a", "m3-long")
 
 # Names and paths: nothing a result depends on. Everything else has to match.
 BOOKKEEPING = {
@@ -155,11 +160,14 @@ def main():
             for key, x, y in differences(c, resolve(cls, lines_of(variant_file))):
                 print(f"    {key}: {x!r} -> {y!r}")
 
-        # 4. Milestone 5a is milestone 3 with a listed set of changes, and its KIT_R3=off variant is milestone 3.
-        #    (m1-2node and m4 hold themselves to another milestone in check scripts of their own.)
+        # 4. Milestones 5a and m3-long are milestone 3 with a listed set of changes, and 5a's KIT_R3=off variant is
+        #    milestone 3. (m1-2node and m4 hold themselves to another milestone in check scripts of their own.)
         off_file = f"{tmp}/{milestone}_nvidia_r3off.overrides"
-        if os.path.exists(off_file):
+        if milestone in HELD_TO_M3:
             base = "m3"
+            if base not in resolved:  # the folders are read in name order, and m3-long comes before m3
+                base_cls = config_class(skyrl_dir, lines_of(f"{tmp}/{base}.entrypoint")[0])
+                resolved[base] = resolve(base_cls, lines_of(f"{tmp}/{base}_nvidia.overrides"))
             actual = [f"{k}: {x!r} -> {y!r}" for k, x, y in differences(resolved[base], c)]
             listed = [line for line in lines_of(f"{amd_dir}/{milestone}/reference/changes_from_{base}.txt") if not line.startswith("#")]
             if actual == listed:
@@ -169,6 +177,8 @@ def main():
                 print(f"  DIFFERS from {milestone}/reference/changes_from_{base}.txt. Against {base}/run.sh the run script changes:")
             for line in actual:
                 print(f"    {line}")
+        if os.path.exists(off_file):
+            base = "m3"
             diff = differences(resolved[base], resolve(cls, lines_of(off_file)))
             if diff:
                 problems += len(diff)

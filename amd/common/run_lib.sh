@@ -88,6 +88,9 @@ kit_names() {
   ROUND="${KIT_ROUND:+/round$KIT_ROUND}"
   LOG_DIR="$STORE/logs$ROUND"
   LOG="$LOG_DIR/$RUN.log"
+  # Where the run's checkpoints go. KIT_CKPT_ROOT names another disk for them: a run that is to resume after its
+  # machine is lost needs them on a disk that outlives the machine (../m3-long/run.sh sets it; no other run does).
+  CKPT_DIR="${KIT_CKPT_ROOT:-$STORE/ckpts}$ROUND/$RUN"
 }
 
 kit_variant() {
@@ -220,7 +223,7 @@ kit_overrides() {
     "trainer.project_name=$PROJECT"
     "trainer.run_name=$RUN"
     "trainer.log_path=$STORE/skyrl-logs$ROUND/$RUN"
-    "trainer.ckpt_path=$STORE/ckpts$ROUND/$RUN"
+    "trainer.ckpt_path=$CKPT_DIR"
     "trainer.export_path=$STORE/exports$ROUND/$RUN"
   )
   # The frozen reference model exists only for the KL term. Without the term, no setting of it is passed.
@@ -250,17 +253,26 @@ kit_launch() {
   cd "$SKYRL_DIR"
   kit_make_data
   if [[ "$LOGGER" == tensorboard ]]; then export TENSORBOARD_DIR="$STORE/tb$ROUND/$RUN"; fi
+  # A run that resumes (RESUME=latest in its block) is launched a second time under the same name after its machine
+  # was lost or its process died: the log of the first launch is kept and the second one is appended to it.
+  if [[ "${RESUME:-}" == latest && -s "$LOG" ]]; then
+    echo "==== launched again $(date -u +%FT%TZ): resumes from the latest checkpoint in $CKPT_DIR, if there is one ====" >> "$LOG"
+  else
+    : > "$LOG"
+  fi
   {
     echo "run=$RUN vendor=$VENDOR hardware=$HARDWARE skyrl=$(git -C "$SKYRL_DIR" rev-parse --short HEAD 2>/dev/null) started=$(date -u +%FT%TZ)"
     echo "env: FLA_TILELANG=$FLA_TILELANG RAY_EXPERIMENTAL_NOSET_HIP_VISIBLE_DEVICES=${RAY_EXPERIMENTAL_NOSET_HIP_VISIBLE_DEVICES:-unset} RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES=${RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES:-unset}${EXPORTS[*]:+ ${EXPORTS[*]}}"
     echo "launch: ${LAUNCH[*]}"
     printf '  %s\n' "${OV[@]}"
-  } > "$LOG"
+  } >> "$LOG"
   echo "run=$RUN log=$LOG"
   local rc=0
   "${LAUNCH[@]}" "${OV[@]}" >> "$LOG" 2>&1 || rc=$?
-  # Checkpoints are 200 GB a run and nothing reads them afterwards.
-  rm -rf "$STORE/ckpts$ROUND/$RUN" "$STORE/exports$ROUND/$RUN" "$STORE/delta_sync/$RUN"
+  # Checkpoints are 200 GB a run and nothing reads them afterwards. A run that resumes keeps them when it fails, so
+  # that the same command continues it; KIT_KEEP_CKPT=1 keeps them after a run that ended well (the resume smoke test).
+  if [[ "${KIT_KEEP_CKPT:-0}" != 1 ]] && [[ $rc == 0 || "${RESUME:-}" != latest ]]; then rm -rf "$CKPT_DIR"; fi
+  rm -rf "$STORE/exports$ROUND/$RUN" "$STORE/delta_sync/$RUN"
   echo "$RUN exit=$rc finished=$(date -u +%FT%TZ)" | tee -a "$LOG"
   return $rc
 }

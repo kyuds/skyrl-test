@@ -39,6 +39,8 @@ render_pods() {
   [[ "$(grep -c '^kind: Pod$' <<<"$out")" == 8 ]] || { echo "expected 8 pods"; return 1; }
   out="$(bash "$AMD_DIR/common/pod.sh" skyrl-m5b --image m5b)" || return 1
   grep -q 'image: .*@sha256:' <<<"$out" || { echo "milestone 5b's pod is not named by digest"; return 1; }
+  out="$(bash "$AMD_DIR/common/pod.sh" skyrl-m3l1 skyrl-m3l2 --image m5b)" || return 1
+  [[ "$(grep -c 'image: .*@sha256:' <<<"$out")" == 2 ]] || { echo "m3-long's two pods are not named by digest"; return 1; }
   for pair in skyrl-2node skyrl-m4; do
     out="$(bash "$AMD_DIR/common/pod.sh" --pair "$pair")" || return 1
     [[ "$(grep -c "^kind: Job$" <<<"$out")" == 1 && "$(grep -c "subdomain: $pair$" <<<"$out")" == 1 ]] || { echo "the pair $pair did not render"; return 1; }
@@ -48,7 +50,7 @@ render_pods() {
 
 step "every script parses ($(find "$AMD_DIR" -name '*.sh' -type f | wc -l | tr -d ' ') shell, $(find "$AMD_DIR" -name '*.py' -type f | wc -l | tr -d ' ') Python)" parse_all
 step "pod.sh renders every experiment's pod" render_pods
-step "common/check_configs.sh (milestones 0 to 5b)" bash "$AMD_DIR/common/check_configs.sh"
+step "common/check_configs.sh (milestones 0 to 5b, m3-long)" bash "$AMD_DIR/common/check_configs.sh"
 step "m1-2node/check_config.sh" bash "$AMD_DIR/m1-2node/check_config.sh"
 step "m4/check_config.sh" bash "$AMD_DIR/m4/check_config.sh"
 step "codecontest/check_config.sh, round 1" bash "$AMD_DIR/codecontest/check_config.sh"

@@ -12,6 +12,8 @@ set -euo pipefail
 phase="${1:?phase: check | docker | storage | container | software | software-bg | software-status}"
 WORK=/mnt/local_storage/work          # /work in the container. On the NVMe array: lost with a preemption
 LOGS="$HOME/amd-ref-logs"             # /work/store/logs in the container. On the boot disk: survives one
+CKPTS="$HOME/amd-ref-ckpts"           # /work/store/boot-ckpts in the container. On the boot disk too: the checkpoints of
+                                      #   a run that resumes after a preemption (../../m3-long); no other run writes here
 
 case "$phase" in
 check)
@@ -58,9 +60,9 @@ storage)
     sudo mount "$md" /mnt/local_storage
   fi
   sudo mkdir -p "$WORK/store" "$WORK/cache"
-  mkdir -p "$LOGS"
+  mkdir -p "$LOGS" "$CKPTS"
   # The image's user (ray) is not this VM's user: both directories are opened to it.
-  sudo chmod -R 777 /mnt/local_storage/work "$LOGS"
+  sudo chmod -R 777 /mnt/local_storage/work "$LOGS" "$CKPTS"
   df -h /mnt/local_storage "$HOME" | sed 's/^/  /'
   ;;
 
@@ -77,7 +79,7 @@ container)
     --ulimit nofile=1048576:1048576 --ulimit memlock=-1:-1 \
     --env-file "$HOME/.amd_ref_secrets" \
     -e HF_HOME=/work/cache/hf -e UV_CACHE_DIR=/work/cache/uv -e RAY_worker_register_timeout_seconds=600 \
-    -v "$WORK:/work" -v "$LOGS:/work/store/logs" -w /work \
+    -v "$WORK:/work" -v "$LOGS:/work/store/logs" -v "$CKPTS:/work/store/boot-ckpts" -w /work \
     --entrypoint sleep "$IMAGE" infinity
   sudo docker exec "$CONTAINER" bash -lc 'whoami; nvidia-smi --query-gpu=name --format=csv,noheader | sort | uniq -c; uv --version; ulimit -n; touch /work/store/logs/.w && echo "logs writable"'
   ;;

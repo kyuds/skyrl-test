@@ -24,7 +24,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 dest="${1:?usage: read_boot_disk.sh <local directory> <node> [<node> ...]}"; shift
 [[ $# -gt 0 ]] || { echo "usage: read_boot_disk.sh <local directory> <node> [<node> ...]" >&2; exit 2; }
 PATHS="${KIT_DISK_PATHS:-amd-ref-logs gap_skyrl_logs.tgz gap_node_runs.out gap_queue}"
-NETWORK=b200-vpc          # the VPC of the nodes (../../../opd-blog-v2/gcp/config.sh); the small VM needs no GPU traffic
+NETWORK=b200-vpc          # the VPC of the nodes (shared/config.sh); the small VM needs no GPU traffic
 
 mask() { perl -pe 's/\b\d{1,3}(?:\.\d{1,3}){3}\b/<ip>/g; s/projects\/[a-z0-9-]+/projects\/<id>/g; s/project=[a-z0-9-]+/project=<id>/g; s/\[[a-z0-9-]+\]/[<id>]/g; s/[\w.-]+\@[\w.-]+/<account>/g'; }
 G() { gcloud compute "$@" --project "$GCP_PROJECT" 2>&1 | mask | tail -2 | cut -c1-200; }

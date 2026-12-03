@@ -19,7 +19,7 @@ from tensorboard.backend.event_processing.event_accumulator import EventAccumula
 p = argparse.ArgumentParser()
 p.add_argument("--tb", required=True, help="the run's TensorBoard directory")
 p.add_argument("--name", required=True, help="W&B run name, e.g. m0_amd_mi355x_r1")
-p.add_argument("--milestone", required=True, choices=["m0", "m1", "m2", "m3", "m4", "m5a", "m5b", "m1-2node", "codecontest"])
+p.add_argument("--milestone", required=True, choices=["m0", "m1", "m2", "m3", "m3-long", "m4", "m5a", "m5b", "m1-2node", "codecontest"])
 p.add_argument("--vendor", required=True, choices=["amd", "nvidia"])
 p.add_argument("--hardware", required=True)
 p.add_argument("--note", default="")

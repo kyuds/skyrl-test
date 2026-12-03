@@ -1,0 +1,21 @@
+# What m3-long/run.sh changes in SkyRL's DAPO recipe for this model,
+# examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh at main @ d030fe18, which is written for 2 nodes of 8 H100.
+# One line per resolved config key: `key: the recipe's value -> the run's value`. common/check_configs.sh fails when
+# these lines are not exactly the difference between the two, so a change cannot enter or leave unlisted.
+# Lines that start with # are not compared. Names, paths and the logger are bookkeeping and are not listed.
+#
+# Milestone 3's changes (../../m3/reference/changes_from_recipe.txt has the reason for each): one node of 8 GPUs with
+#   the trainer at TP2, four engines of TP2, the ray executor.
+# This experiment's own (changes_from_m3.txt): twice the batch (256 prompts, mini-batches of 64), 50 steps, a
+#   checkpoint every 10 steps with only the latest kept. The recipe resumes from the latest checkpoint too, so
+#   trainer.resume_mode is not a change against it.
+generator.inference_engine.distributed_executor_backend: 'mp' -> 'ray'
+generator.inference_engine.num_engines: 2 -> 4
+generator.inference_engine.tensor_parallel_size: 8 -> 2
+trainer.ckpt_interval: -1 -> 10
+trainer.max_ckpts_to_keep: 3 -> 1
+trainer.max_training_steps: None -> 50
+trainer.placement.policy_num_nodes: 2 -> 1
+trainer.policy.megatron_config.tensor_model_parallel_size: 4 -> 2
+trainer.policy_mini_batch_size: 32 -> 64
+trainer.train_batch_size: 128 -> 256

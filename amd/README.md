@@ -4,8 +4,10 @@ Everything that has been run for the AMD support work (`plan/amd-support/goals.m
 the map: what each experiment asks, which script runs it, what was run, and where its result is written down.
 Nothing here contains keys.
 
-State on 2026-11-29: **every experiment here has run on both vendors, and no machine is up.** Milestones 0 to 5b,
-the two experiments beside them and the investigations are complete. The results in short, one table and one
+State on 2026-11-30: **every experiment here but [`m3-long/`](m3-long/) has run on both vendors, and no machine is
+up.** Milestones 0 to 5b, the two experiments beside them and the investigations are complete. `m3-long/` (milestone
+3 at twice the batch for 50 steps, after Charlie's feedback of 2026-11-30) is written and checked on the Mac, and
+has not run. The results in short, one table and one
 figure per experiment: `plan/amd-support/results-at-a-glance.md` in the workspace; the consolidated report: `plan/amd-support/report.md`.
 
 One command checks, on the Mac, everything that can be checked without a GPU (section 6):
@@ -34,6 +36,8 @@ runs, the parameters, how the vendors are compared, what is measured, how to run
 | **Beside the milestones** (Daniel's list of 2026-11-21) | | |
 | [`m1-2node/`](m1-2node/) | **Milestone 1 on two nodes, not colocated.** `run.sh` is milestone 1's with one config key changed | Two AMD pods, two NVIDIA nodes |
 | [`codecontest/`](codecontest/) | **Qwen3.5-4B on CodeContest, multi-turn agent rollouts in Daytona sandboxes.** Also the fault-1 probe at this model's sizes and the vLLM attention-backend benchmark | One AMD pod, one NVIDIA node; `launch.sh` on the Mac hands the Daytona key over stdin |
+| **After the report** (Charlie's feedback of 2026-11-30) | | |
+| [`m3-long/`](m3-long/) | **Milestone 3 at twice the batch for 50 steps.** `run.sh` is milestone 3's with six config keys changed: 256 prompts a step, mini-batches of 64, 50 steps, and a checkpoint every 10 steps that a second launch resumes from. **Not run** | Two AMD pods and two NVIDIA nodes, one run each |
 | **Investigations** | | |
 | [`fault1/`](fault1/) | **Does a setting, or ROCm 10.1, remove the bf16 matrix-multiply fault?** AMD only | One AMD pod with two containers |
 | [`m5a-gap/`](m5a-gap/) | **Why NVIDIA's router-replay runs were ahead of AMD's in the second half of milestone 5a.** No run script of its own: every run is `m5a/run.sh` with at most one variable | AMD pods; NVIDIA nodes that work through a queue and stop themselves |
@@ -142,6 +146,7 @@ Milestones 2 and 4 first ran in round 2 without the variable, so their round-2 p
 | Milestone 5a, 2026-11-26 | `megatron-rocm-483b0d36` | Nothing more | `main` @ `9cbb1bc0` | `kyuds-amd-m5-b200-1`, `-2` | `amd-support-r3-m5a` |
 | Milestone 5b, 2026-11-26 | `megatron-rocm-cda222a1`, by digest | `causal-conv1d` and `mamba-ssm` built for ROCm; vLLM's MoE router gate kept off its bf16x3 kernel | `main` @ `9cbb1bc0` | The same two | `amd-support-r3-m5b` |
 | 5a's gap, 2026-11-28 and 29 | `megatron-rocm-483b0d36` | Nothing more | `main` @ `9cbb1bc0` | `kyuds-amd-gap-b200-1` to `-4` (the first made no run) | `amd-support-r3-m5a`, tag `m5a-gap` |
+| `m3-long/`, not run | `megatron-rocm-cda222a1`, by digest: the PR's head | Nothing more | `main` @ `9cbb1bc0` | `kyuds-amd-m3l-b200-1`, `-2` (not made) | `amd-support-m3-long` |
 
 Every AMD run is on nodes of 8 MI355X of one cluster, in a pod printed by [`common/pod.sh`](common/pod.sh) (its
 header lists the pod names). Each experiment's `gcp_env.sh` names its NVIDIA nodes and their SkyRL commit. Every
@@ -188,18 +193,24 @@ Logs and notes use the name a file had when they were written:
 
 ## 6. What is verified about this layout
 
-- **On the Mac, 2026-11-29**: `common/check_all.sh` prints `ALL PASS`: 88 shell scripts and 68 Python files parse;
-  `pod.sh` renders every experiment's pod; `common/check_configs.sh` passes for milestones 0 to 5b; the config
-  checks of `m1-2node/`, `m4/` and `codecontest/` (both rounds) pass.
+- **On the Mac, 2026-11-30**: `common/check_all.sh` prints `ALL PASS`: 94 shell scripts and 69 Python files parse;
+  `pod.sh` renders every experiment's pod; `common/check_configs.sh` passes for milestones 0 to 5b and `m3-long`;
+  the config checks of `m1-2node/`, `m4/` and `codecontest/` (both rounds) pass.
 - **Against the kits as they ran** (`kits-as-run-2026-11-29.tar.gz`): `pod.sh` prints the nine manifests it
-  replaces line for line, comments aside. No line of code changed in any script that made a run: the five scripts
-  that differ from the archive differ in comments only, and `m4/run.sh --print` and `codecontest/run.sh --print`
-  give the same overrides on both vendors (CodeContest's apart from the path of its own chat template).
+  replaces line for line, comments aside, and `m4/run.sh --print` and `codecontest/run.sh --print` give the same
+  overrides on both vendors (CodeContest's apart from the path of its own chat template). Five shared scripts have
+  changed in code since the archive, for `m3-long/`: `common/run_lib.sh` (where a run's checkpoints go; a run that
+  resumes keeps its checkpoint when it fails and appends to its log), `common/chain.sh` (the logs are copied to the
+  shared volume every 10 minutes), `common/compare_lib.py` (a step count other than 20; the launches of a resumed
+  run read as one), `common/check_configs.py` and `common/gcp/` (`node_setup.sh` mounts a checkpoint directory of
+  the boot disk; the node scripts the folder calls are in `gcp/shared/`). Every earlier run script prints the same
+  overrides as before, and a dry run of `run_lib.sh` with a stand-in process leaves milestone 3's behaviour as it was.
 - **Run on hardware in this layout**: every 20-step run of rounds 2 and 3 and of milestones 5a and 5b, on both
   vendors, and every run of `m5a-gap/` (2026-11-23 to 2026-11-29); everything in `m0/gradient/`, `fault1/`,
   `m4/diag/` and the probes of `m3/`, `m5b/` and `codecontest/`; `image-tests/stages.sh` with the stages `data`
   and `ci_recipe`.
-- **Not run on hardware as the files are now**: `common/pod.sh` (no pod was made after 2026-11-28);
+- **Not run on hardware as the files are now**: all of `m3-long/`, and the five shared scripts above since their
+  change; `common/pod.sh` (no pod was made after 2026-11-28);
   `common/gcp/read_boot_disk.sh` with its arguments (it read three disks with the paths written into it);
   `m5a-gap/scan_metrics.py --fetch` (the scan itself reproduces from the saved file); every stage of
   `image-tests/` but `data` and `ci_recipe`; round 1's runs of milestones 0 and 1, which were made under the
