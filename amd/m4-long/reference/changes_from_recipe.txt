@@ -1,0 +1,32 @@
+# What m4-long/run.sh changes in SkyRL's recipe for this model,
+# examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh (synchronous, colocated, 2 nodes of 8 H100).
+# One line per resolved config key: `key: the recipe's value -> this experiment's value`. common/check_configs.sh fails
+# when these lines are not exactly the difference between the two. Lines that start with # are not compared.
+#
+# They are milestone 4's changes (../../m4/reference/changes_from_recipe.txt has where each comes from) with these
+# differences:
+#   train_batch_size, policy_mini_batch_size   64 where milestone 4 has 32 (the recipe: 128 prompts in mini-batches of 32)
+#   max_training_steps                         200 where milestone 4 has 20
+#   num_warmup_steps, resume_mode              the recipe's 40 and `latest`, so they are no longer changes
+#   ckpt_interval, max_ckpts_to_keep           every 40 steps, one kept (the recipe: none during the run, 3 kept)
+generator.batched: True -> False
+generator.inference_engine.distributed_executor_backend: 'mp' -> 'ray'
+generator.inference_engine.num_engines: 2 -> 4
+generator.inference_engine.tensor_parallel_size: 8 -> 2
+generator.use_conversation_multi_turn: True -> False
+trainer.algorithm.eps_clip_high: 0.28 -> 4.0
+trainer.algorithm.eps_clip_low: 0.2 -> 0.5
+trainer.algorithm.off_policy_correction.sequence_mask_metric: None -> 'geometric'
+trainer.algorithm.policy_loss_type: 'dual_clip' -> 'rollout_is'
+trainer.ckpt_interval: -1 -> 40
+trainer.eval_interval: 5 -> 20
+trainer.fully_async.enabled: False -> True
+trainer.fully_async.max_staleness_steps: 4 -> 8
+trainer.fully_async.num_parallel_generation_workers: 768 -> 144
+trainer.max_ckpts_to_keep: 3 -> 1
+trainer.max_training_steps: None -> 200
+trainer.placement.colocate_all: True -> False
+trainer.placement.policy_num_nodes: 2 -> 1
+trainer.policy.megatron_config.tensor_model_parallel_size: 4 -> 2
+trainer.policy_mini_batch_size: 32 -> 64
+trainer.train_batch_size: 128 -> 64

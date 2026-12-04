@@ -1,0 +1,8 @@
+# What m1-2node/run.sh changes in milestone 1's run, ../m1/run.sh.
+# One line per resolved config key: `key: milestone 1's value -> this run's value`. check_config.sh fails when these
+# lines are not exactly the difference between the two, so a change cannot enter or leave unlisted.
+# Lines that start with # are not compared. Names, paths and the logger are bookkeeping and are not listed.
+#
+# Not colocated: the trainer and the engines have GPUs of their own (Daniel, 2026-11-21). That the two groups are on
+# two different nodes is not a config key; it comes from how Ray is started (cluster.sh: 4 GPUs on each node).
+trainer.placement.colocate_all: True -> False

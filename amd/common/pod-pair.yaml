@@ -1,0 +1,115 @@
+# TEMPLATE, rendered by `pod.sh --pair` (never applied as it is): two pods on two MI355X nodes (8 GPUs each), running
+# SkyRL's ROCm image, for the experiments with the trainer on one node and the engines on the other (../m1-2node,
+# ../m4). Both are granted together or not at all: a Job with two pods is one Kueue workload, so the market waits
+# until it has two nodes. pod.sh puts in the Job's name and the image; nothing else differs between experiments.
+#
+#   bash skyrl-test/amd/common/pod.sh --pair skyrl-m4 | kubectl --context us-mi355x-cdss-k8s apply -f -
+#   kubectl --context us-mi355x-cdss-k8s get workloads           # the pair waits here until two nodes are granted
+#   kubectl --context us-mi355x-cdss-k8s get pods -l app=skyrl-m4 -o wide
+#   bash skyrl-test/amd/common/pod.sh --pair skyrl-m4 | kubectl --context us-mi355x-cdss-k8s delete -f -
+#
+# It is the platform's own two-node example for this cluster
+# (https://access.nationalcompute.com/first-job/nanogpt-multinode-amd.yaml), with SkyRL's image and a command that
+# keeps the pods alive. What that example lists for traffic between nodes over the RDMA fabric is all here: the RDMA
+# device resource, hostNetwork, the node's RDMA userspace driver mounted from the host with RDMAV_DRIVERS naming it,
+# the cluster's RCCL settings (the NCCL_* lines), and the node's GPU-to-NIC topology file. One more setting,
+# NCCL_IB_HCA=ionic_0, is given to `ray start` by each experiment's cluster.sh and not here (its LINK_ENV).
+#
+# What the single-node pod (pod.yaml) has is kept: /dev/shm of 256 GiB, a shared process namespace, the shared volume.
+#
+# On hostNetwork a pod's hostname and address are the node's. The headless Service gives the two pods the names
+# <name>-0.<name> and <name>-1.<name>.
+apiVersion: v1
+kind: Service
+metadata:
+  name: __NAME__
+  namespace: default
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: { app: __NAME__ }
+  ports:
+    - { name: ray, port: 6379 }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: __NAME__
+  namespace: default
+spec:
+  parallelism: 2
+  completions: 2
+  completionMode: Indexed
+  backoffLimit: 0
+  # A market reclaim suspends the pair and deletes its pods; these keep that from counting as a failure, so the
+  # Job goes back in the queue instead of ending (the platform's example, "gang levers").
+  podReplacementPolicy: Failed
+  podFailurePolicy:
+    rules:
+      - action: Ignore
+        onPodConditions: [{ type: DisruptionTarget, status: "True" }]
+      - action: Ignore
+        onExitCodes: { operator: In, values: [143] }
+  template:
+    metadata:
+      labels: { app: __NAME__ }
+    spec:
+      shareProcessNamespace: true
+      restartPolicy: Never
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      subdomain: __NAME__
+      terminationGracePeriodSeconds: 60
+      tolerations:
+        - key: amd.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: workspace
+          image: __IMAGE__
+          command: ["bash", "-c"]
+          args:
+            - exec sleep infinity
+          stdin: true
+          tty: true
+          resources:
+            limits:
+              amd.com/gpu: 8
+              rdma/rdma_shared_device_ib: 1
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: RDMAV_DRIVERS
+              value: ionic
+            - { name: NCCL_IB_HCA,       value: ionic }
+            - { name: NCCL_IB_GID_INDEX, value: "1" }
+            - { name: NCCL_CROSS_NIC,    value: "0" }
+            - { name: NCCL_TOPO_FILE,    value: /etc/crusoe/rccl_topo/mi355x-288gb-ib.xml }
+          volumeMounts:
+            - name: shm
+              mountPath: /dev/shm
+            - name: shared
+              mountPath: /mnt/shared
+            - name: rdma-driver
+              mountPath: /usr/lib/x86_64-linux-gnu/libibverbs/libionic-rdmav34.so
+              readOnly: true
+            - name: rccl-topo
+              mountPath: /etc/crusoe/rccl_topo
+              readOnly: true
+      volumes:
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Gi
+        - name: shared
+          hostPath:
+            path: /mnt/shared
+            type: Directory
+        - name: rdma-driver
+          hostPath:
+            path: /usr/lib/x86_64-linux-gnu/libionic.so.1
+            type: File
+        - name: rccl-topo
+          hostPath:
+            path: /etc/crusoe/rccl_topo
+            type: Directory

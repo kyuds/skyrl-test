@@ -1,0 +1,56 @@
+# What codecontest/run.sh changes in SkyRL's recipe, examples/train_integrations/harbor/run_codecontest.sh at
+# main @ d030fe18. One line per config key or setting: `key: the recipe's value -> the run's value`, then why.
+# Both vendors get every change. Names, paths and the logger are bookkeeping and are not listed.
+# check_config.sh compares this list with the two override lists; a change cannot enter or leave unlisted.
+#
+# ---- the two changes that define the experiment ----
+trainer.policy.model.path: Qwen/Qwen3-8B -> Qwen/Qwen3.5-4B
+#   Daniel, 2026-11-21: "Qwen3.5-4B, CodeContest (multi-turn), sync".
+trainer.ref.model.path: Qwen/Qwen3-8B -> Qwen/Qwen3.5-4B
+generator.inference_engine.served_model_name: Qwen3-8B -> Qwen3.5-4B
+#   The reference model's path and the served name follow the model. No reference model is built (no KL term).
+trainer.strategy: fsdp -> megatron
+#   AMD support is the Megatron backend. The launcher's extra changes with it (--extra megatron for --extra fsdp).
+#
+# ---- what the model needs ----
+trainer.policy.language_model_only: (unset: false) -> true
+generator.inference_engine.language_model_only: (unset: false) -> true
+#   Qwen3.5 is a vision-language model; SkyRL's Megatron recipe for it (run_megatron_qwen3.5.sh:26) trains the text
+#   tower on Megatron's own model and packing path.
+generator.inference_engine.engine_init_kwargs.chat_template: skyrl/train/utils/templates/qwen3_acc_thinking.jinja2 -> skyrl-test/amd/codecontest/qwen35_acc_thinking.jinja2
+#   The recipe's template is Qwen3's with one change: thinking is kept in the history, so that each turn's prompt
+#   extends the previous turn and the per-turn rows can be merged. The recipe says to redo this for another model.
+#   The kit's template is Qwen3.5's with the same change.
+#
+# ---- what the Megatron backend needs ----
+trainer.policy.megatron_config.tensor_model_parallel_size: (unset: 1) -> 1
+trainer.policy.megatron_config.pipeline_model_parallel_size: (unset: 1) -> 1
+trainer.policy.megatron_config.context_parallel_size: (unset: 1) -> 1
+#   Stated, not changed: 8 data-parallel ranks, the layout FSDP has in the recipe.
+trainer.policy.megatron_config.transformer_config_kwargs.recompute_granularity: (unset: full) -> full
+trainer.policy.megatron_config.transformer_config_kwargs.recompute_method: (unset: uniform) -> uniform
+trainer.policy.megatron_config.transformer_config_kwargs.recompute_num_layers: (unset: 1) -> 1
+#   Stated, not changed: these are SkyRL's defaults for the Megatron backend, and what its other launcher for this
+#   entrypoint passes (harbor_skycap/run_codecontests.sh:118-120). Activations are recomputed in the backward pass
+#   instead of kept; a row can be 32,768 tokens long.
+generator.inference_engine.gpu_memory_utilization: 0.8 -> 0.6
+#   The Megatron trainer keeps its model on the GPUs while the engines generate. 0.6 is the value milestone 1 ran
+#   this model with on both vendors (132 to 170 GB of a B200's 180 in use).
+#
+# ---- what a 20-step run of both vendors needs ----
+trainer.max_training_steps: (unset) -> 20
+#   20 steps, as the other milestones. Daniel gave no step count; the recipe runs 3 epochs.
+data.train_data: ['<data>/CodeContests'] -> the 640 tasks of reference/tasks.txt, each by its path
+#   SkyRL lists a directory of tasks in file-system order, which differs between two machines, and then shuffles
+#   that list with its seed. Named one by one, step n has the same 32 tasks on both vendors. 640 = 20 x 32.
+data.val_data: ['<data>/OpenThoughts-TB-dev'] -> (unset)
+trainer.eval_interval: 100 -> -1
+#   No eval: the recipe's first eval is after step 100.
+trainer.ckpt_interval: 5 -> -1
+trainer.hf_save_interval: 5 -> -1
+trainer.resume_mode: latest -> none
+#   No checkpoint and no resume: nothing reads a checkpoint, and every run starts from the base model.
+#
+# ---- environment ----
+FLA_TILELANG: (unset) -> 0
+#   flash-linear-attention's Triton kernels for Gated DeltaNet on both vendors (goals.md, decision 18).

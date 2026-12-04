@@ -1,0 +1,27 @@
+# What m2/run.sh changes in SkyRL's fully-async Megatron recipe,
+# examples/train/fully_async/fully_async_run_gsm8k_megatron_lora.sh at main @ d030fe18.
+# One line per resolved config key: `key: the recipe's value -> the run's value`. common/check_configs.sh fails when
+# these lines are not exactly the difference between the two, so a change cannot enter or leave unlisted.
+# Lines that start with # are not compared. Names, paths and the logger are bookkeeping and are not listed.
+#
+# The model: milestone 1's, with the text-only flags Qwen3.5 needs on Megatron (as m1/run.sh has them).
+# 4 + 4 GPUs: goals.md, criterion M2 (the recipe is 2 + 2).
+# 20 steps: goals.md, criterion M2.
+# Micro-batches of 16: goals.md, decision 17, this model's on AMD (the recipe has 8).
+# Full weights: LoRA rank 0, with milestone 1's learning rate for full weights (the recipe's 1e-5 is its LoRA rate).
+# resume_mode: every run starts from the base model.
+generator.inference_engine.language_model_only: False -> True
+generator.inference_engine.num_engines: 2 -> 4
+trainer.max_training_steps: None -> 20
+trainer.micro_forward_batch_size_per_gpu: 8 -> 16
+trainer.micro_train_batch_size_per_gpu: 8 -> 16
+trainer.placement.critic_num_gpus_per_node: 2 -> 4
+trainer.placement.policy_num_gpus_per_node: 2 -> 4
+trainer.placement.ref_num_gpus_per_node: 2 -> 4
+trainer.policy.language_model_only: False -> True
+trainer.policy.model.lora.rank: 64 -> 0
+trainer.policy.model.path: 'Qwen/Qwen3-0.6B' -> 'Qwen/Qwen3.5-4B'
+trainer.policy.optimizer_config.lr: 1e-05 -> 1e-06
+trainer.ref.language_model_only: False -> True
+trainer.ref.model.path: 'Qwen/Qwen3-0.6B' -> 'Qwen/Qwen3.5-4B'
+trainer.resume_mode: 'latest' -> None
