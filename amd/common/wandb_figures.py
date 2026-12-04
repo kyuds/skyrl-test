@@ -101,6 +101,7 @@ def main():
             have |= set(r.summary.keys())
 
         fig, axes = plt.subplots(2, 3, figsize=(12, 6.4), dpi=150)
+        last = 20  # the x axis ends at the longest run's last step, and no sooner than step 20
         for ax, (title, metric) in zip(axes.flat, panels_of(have)):
             # NVIDIA first, AMD on top: where the curves coincide the AMD line is the one seen, and the NVIDIA
             # squares still show under it.
@@ -108,6 +109,7 @@ def main():
                 pts = series(r, metric, None)
                 if not pts:
                     continue
+                last = max(last, int(pts[-1][0]))
                 v = VENDOR[vendor]
                 ax.plot(
                     [s for s, _ in pts],
@@ -122,13 +124,14 @@ def main():
                     alpha=0.95,
                 )
             ax.set_title(title, loc="left", fontsize=10, color=INK, pad=6)
-            ax.set_xlim(0.5, 20.5)
-            ax.set_xticks([1, 5, 10, 15, 20])
             ax.grid(True, color=GRID, linewidth=0.8)
             ax.set_axisbelow(True)
             for side in ("top", "right"):
                 ax.spines[side].set_visible(False)
             ax.tick_params(length=0)
+        for ax in axes.flat:
+            ax.set_xlim(0.5, last + 0.5)
+            ax.set_xticks([1] + list(range(5, last + 1, 5) if last <= 25 else range(10, last + 1, 10)))
         for ax in axes[1]:
             ax.set_xlabel("Training step")
 

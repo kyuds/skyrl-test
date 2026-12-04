@@ -6,7 +6,7 @@
 #   kit_variant <word>          marks the run as a variant: the word goes into its name, and no check counts the run
 #   kit_overrides               turns the block into SkyRL config overrides, one per array element (OV)
 #   kit_launch                  starts the run. With --print it lists the overrides, with --name it prints the run's
-#                               name, and in both cases it starts nothing
+#                               name, with --ckpt its checkpoint directory, and in all three cases it starts nothing
 #
 # Every milestone passes the same 83 settings (kit_overrides). What only one milestone has, its run script adds: config
 # overrides in the array MORE, environment variables as NAME=value in the array EXPORTS.
@@ -14,7 +14,7 @@
 
 kit_init() {
   MILESTONE="$1"; shift
-  local usage="usage: $0 <amd|nvidia> <run number> [--print|--name] [extra overrides...]"
+  local usage="usage: $0 <amd|nvidia> <run number> [--print|--name|--ckpt] [extra overrides...]"
   VENDOR="${1:?$usage}"
   RUN_NUMBER="${2:?$usage}"
   shift 2
@@ -22,6 +22,7 @@ kit_init() {
   case "${1:-}" in
     --print) KIT_MODE=print; shift ;;
     --name)  KIT_MODE=name; shift ;;
+    --ckpt)  KIT_MODE=ckpt; shift ;;
   esac
   EXTRA=("$@")
   VARIANT=""
@@ -243,6 +244,7 @@ kit_launch() {
   case "$KIT_MODE" in
     print) printf '%s\n' "${OV[@]}"; exit 0 ;;
     name)  echo "$RUN"; exit 0 ;;
+    ckpt)  echo "$CKPT_DIR"; exit 0 ;;
   esac
   # Environment variables that change what is computed. Stated by the block, exported here, printed into the log.
   export FLA_TILELANG="${FLA_TILELANG:?}"

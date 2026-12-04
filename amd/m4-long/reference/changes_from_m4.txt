@@ -1,0 +1,22 @@
+# What m4-long/run.sh changes in milestone 4's config (../../m4/run.sh, as it resolves on NVIDIA): m3-long's batch,
+# m3-long's amount of training, and checkpoints to resume from. Nothing else.
+# One line per resolved config key: `key: milestone 4's value -> this experiment's value`. common/check_configs.sh fails
+# when these lines are not exactly the difference between the two configs. Lines that start with # are not compared.
+# Names, paths and the logger are bookkeeping and are not listed.
+#
+# The batch: every optimizer step is on 64 prompts x 16 samples = 1,024 rollouts, as in m3-long, where milestone 4
+#   has 512. The fully-async trainer wants train_batch_size equal to the mini-batch, so both keys move.
+# 200 steps: a step here is one optimizer step, and m3-long's 50 steps are 4 optimizer steps each.
+# The warmup: the recipe's 40 optimizer steps, as m3-long has. Milestone 4 has 10 because its run is 20 optimizer steps.
+# Checkpoints after steps 40, 80, 120, 160 and 200, the latest one kept, and a second launch resumes from it. They
+#   change nothing a run that is never launched twice computes.
+# Not a change of a key, and so not a line: milestone 4's AMD runs of rounds 1 and 2 pass a sync buffer of 70 GiB
+#   (../../m4/reference/vendor_differences.txt). This run passes none on either vendor, which resolves to the 1.0 that
+#   milestone 4 passes on NVIDIA.
+trainer.ckpt_interval: -1 -> 40
+trainer.max_ckpts_to_keep: 3 -> 1
+trainer.max_training_steps: 20 -> 200
+trainer.policy.optimizer_config.num_warmup_steps: 10 -> 40
+trainer.policy_mini_batch_size: 32 -> 64
+trainer.resume_mode: None -> 'latest'
+trainer.train_batch_size: 32 -> 64

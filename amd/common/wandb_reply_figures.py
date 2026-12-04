@@ -270,7 +270,7 @@ def main():
         t = {v: [median_after_first(d[STEP], common_steps(data[p["id"]], STEP)) for d in data[p["id"]][v]] for v in ("amd", "nvidia")}
         if t["amd"] and t["nvidia"]:
             rows.append((p, t["amd"], t["nvidia"], (sum(t["amd"]) / len(t["amd"])) / (sum(t["nvidia"]) / len(t["nvidia"]))))
-    fig, ax = plt.subplots(figsize=(11, 0.9 + 0.62 * len(rows)), dpi=150)
+    fig, ax = plt.subplots(figsize=(12, 0.9 + 0.62 * len(rows)), dpi=150)
     ys = list(range(len(rows)))[::-1]
     ax.barh(ys, [r[3] for r in rows], height=0.56, color=VENDOR["amd"]["color"], zorder=3)
     top = len(rows) - 0.5
@@ -284,7 +284,7 @@ def main():
         ax.text(1.2, y, f"{secs(amd)} against {secs(nv)}", fontsize=10, color=INK_2, va="center")
     ax.set_yticks(ys)
     ax.set_yticklabels([f"{p['feature']}\n{p['what']}" for p, *_ in rows], fontsize=10, color=INK)
-    ax.set_xlim(0, 1.72)
+    ax.set_xlim(0, 1.95)
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
     ax.set_ylim(-0.6, len(rows) - 0.05)
     ax.grid(True, axis="x", color=GRID, linewidth=0.8)

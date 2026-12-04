@@ -312,6 +312,18 @@ EXPERIMENTS = [
         "Kit: `skyrl-test/amd/m5b/` with `KIT_ROUND=3`.",
         panels=LEARNING + COST,
     ),
+    # ---- m3-long: milestone 3 at twice the batch for 50 steps, two runs a vendor. AMD in megatron-rocm-cda222a1,
+    # NVIDIA at `main` @ `9cbb1bc0`.
+    dict(
+        key="m3-long",
+        tag="m3-long",
+        project="amd-support-m3-long",
+        title="Milestone 3 at twice the batch for 50 steps: Qwen3.5-35B-A3B on DAPO",
+        what="Milestone 3's run with 256 prompts a step (4,096 rollouts) and mini-batches of 64 prompts, for 50 "
+        "steps: twice the batch and two and a half times the steps, so that the reward curve is less noisy. "
+        "Colocated on one 8-GPU node, router replay off. Kit: `skyrl-test/amd/m3-long/`.",
+        panels=LEARNING + COST,
+    ),
 ]
 
 # Variants drawn by default, by experiment. Every other variant is in the section's run list, switched off.

@@ -17,11 +17,15 @@
 #   M4_GO is gone (the head answers and has no such file), Ray down. When M4_END exists, Ray down and exit.
 # What Ray's environment gets on both nodes: KIT_CHAIN_LINK (cluster.sh's LINK_ENV) and, on AMD, the run's
 # TensorBoard directory. KIT_ROUND, KIT_VARIANT and KIT_SYNC_BUFFER are inherited by node.sh and run.sh.
+# KIT_EXP=<folder> names the experiment whose run.sh is run (m4, the default, or m4-long), and KIT_CHAIN_RUN_HOURS
+# how long the head waits for one run's exit line (6, the default; a run of milestone 4 is under 2 hours).
 # Everything it does is written to <store>/logs[/round<n>]/m4_chain.<role>.out.
 set -uo pipefail
 VENDOR="${1:?usage: chain.sh <amd|nvidia> <head|worker> ...}"; shift
 ROLE="${1:?usage: chain.sh <amd|nvidia> <head|worker> ...}"; shift
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RUN_SH="$HERE/../${KIT_EXP:-m4}/run.sh"
+RUN_HOURS="${KIT_CHAIN_RUN_HOURS:-6}"
 case "$VENDOR" in
   amd)    STORE="${KIT_STORE:-/root/amd-milestones}" ;;
   nvidia) STORE="${KIT_STORE:-/work/store}" ;;
@@ -82,7 +86,7 @@ case "$ROLE" in
     go_pid=$!
     say "chain of runs $*: go-ahead directory served on port $GO_PORT"
     for number in "$@"; do
-      run="$(bash "$HERE/run.sh" "$VENDOR" "$number" --name)" || { say "STOPPED: run.sh gave no name for run $number"; break; }
+      run="$(bash "$RUN_SH" "$VENDOR" "$number" --name)" || { say "STOPPED: run.sh gave no name for run $number"; break; }
       down_and_empty || break
       KIT_RAY_ENV="$(ray_env "$run")" node ray-head "$own"
       echo "$run" > "$GO_DIR/M4_GO"
@@ -102,7 +106,7 @@ case "$ROLE" in
       node watch "$run" node0
       node start "$number" "$own"
       line=""
-      for _ in $(seq 1 720); do          # 6 hours
+      for _ in $(seq 1 $((RUN_HOURS * 120))); do          # RUN_HOURS hours
         sleep 30
         line="$(grep -a " $run " "$STATUS" 2>/dev/null | tail -n 1)"
         [[ "$line" == *exit=* ]] && break

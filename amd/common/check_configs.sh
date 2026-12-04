@@ -3,11 +3,13 @@
 # for every milestone, that its run script resolves to one config on both vendors, key by key, and that this config is
 # what the milestone says it is (check_configs.py says which keys are left out as bookkeeping):
 #   m0, m1   equal to the AMD runs already made (their command lines are in ../m<N>/reference/)
-#   m2, m3, m3-long, m4, m5a, m5b   SkyRL's own recipe with exactly the changes listed in ../m<N>/reference/changes_from_recipe.txt
+#   m2, m3, m3-long, m4, m4-long, m5a, m5b   SkyRL's own recipe with exactly the changes listed in ../m<N>/reference/changes_from_recipe.txt
 #   m5a      also milestone 3's config with exactly the changes of ../m5a/reference/changes_from_m3.txt (router replay
 #            on), and with KIT_R3=off equal to milestone 3's config
 #   m3-long  also milestone 3's config with exactly the changes of ../m3-long/reference/changes_from_m3.txt (twice the
 #            batch, 50 steps, checkpoints)
+#   m4-long  also milestone 4's config with exactly the changes of ../m4-long/reference/changes_from_m4.txt (m3-long's
+#            mini-batch, 200 optimizer steps, the recipe's warmup, checkpoints)
 # Then it prints every key in which milestone 0 differs from milestone 1, and milestone 1 from milestone 2.
 # No GPU, no data, nothing downloaded.
 #   bash skyrl-test/amd/common/check_configs.sh
@@ -33,6 +35,7 @@ recipe_of() {
     m3) echo examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh ;;
     m3-long) echo examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh ;;
     m4) echo examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh ;;
+    m4-long) echo examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh ;;
     m5a) echo examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh ;;
     m5b) echo examples/train/megatron/run_megatron_grpo_nemotron_3_5_lightning_30b.sh ;;
   esac

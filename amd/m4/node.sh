@@ -19,6 +19,12 @@
 #                                                     Face weights, with no trainer and so no weight sync
 #   node.sh <amd|nvidia> probe-engines-ask            head only: send them a few prompts once they are up, then stop them
 #   node.sh <amd|nvidia> clean <run>                  remove the run's checkpoints and exports on this node
+#   node.sh <amd|nvidia> ckpt-info <run>              what this node holds of the run's checkpoints: the weights and the state files
+#   node.sh <amd|nvidia> ckpt-state-out <run>         the run's checkpoint state files (everything but the weights) as a tar on stdout
+#   node.sh <amd|nvidia> ckpt-state-in <run>          unpack such a tar from stdin into the run's checkpoint directory here
+#
+# KIT_EXP=<folder> (cluster.sh puts it there) names the experiment whose run.sh is started: m4, the default, or
+# m4-long, which is this milestone at another batch and length and shares these scripts.
 #
 # Why 8 GPUs: SkyRL asks Ray for 8 one-GPU bundles for the engines (4 engines of TP2), packed onto as few nodes as
 # they fit (SkyRL/skyrl/backends/skyrl_train/inference_servers/server_group.py:130), and for one bundle of 8 GPUs for
@@ -33,6 +39,8 @@ set -uo pipefail
 VENDOR="${1:?usage: node.sh <amd|nvidia> <command> ...}"; shift
 COMMAND="${1:?usage: node.sh <amd|nvidia> <command> ...}"; shift
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+EXP="${KIT_EXP:-m4}"
+RUN_SH="$HERE/../$EXP/run.sh"
 RAY_PORT=6399                      # not Ray's default 6379: on AMD the pods share the node's network namespace
 WORKER_PORTS=(--min-worker-port=20000 --max-worker-port=29999)   # the same reason: below Kubernetes' NodePort range
 RAY_GPUS="${KIT_RAY_GPUS:-8}"       # 8 for this milestone. A diagnosis run of a small model takes 4, so that its 4 trainer GPUs
@@ -65,6 +73,12 @@ DATA="$STORE/data/dapo"
 mkdir -p "$LOGS"
 cd "$SKYRL_DIR" || exit 2
 
+ckpt_dir() {   # where run.sh puts the checkpoints of the run named $1 (its --ckpt mode; the directory is per run name)
+  local one
+  one="$(bash "$RUN_SH" "$VENDOR" 1 --ckpt 2>/dev/null)"
+  [[ "$one" == /* ]] || { echo "$EXP/run.sh gave no checkpoint directory" >&2; return 1; }
+  echo "$(dirname "$one")/$1"
+}
 gpus() {   # GB of memory in use on each GPU, in GPU order
   if command -v nvidia-smi >/dev/null 2>&1; then
     nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null | awk '{printf "%d ", $1 / 1024}'
@@ -139,14 +153,14 @@ case "$COMMAND" in
     ;;
   start)
     number="${1:?run number}"; head="${2:?head address}"; shift 2
-    run="$(bash "$HERE/run.sh" "$VENDOR" "$number" --name)" || exit 1
+    run="$(bash "$RUN_SH" "$VENDOR" "$number" --name)" || exit 1
     extra=""; if [[ $# -gt 0 ]]; then extra="$(printf "'%s' " "$@")"; fi     # extra overrides, each quoted
     echo "$(date -u +%FT%TZ) $run start | GB in use per GPU on the head: $(gpus)" >> "$STATUS"
     # After the run, on AMD, the logs and the TensorBoard files go to the shared volume: a pod can disappear.
-    save="/mnt/shared/skyrl-amd-milestones/m4$R"
+    save="/mnt/shared/skyrl-amd-milestones/$EXP$R"
     nohup bash -c "
       rc=0
-      RAY_ADDRESS='$head:$RAY_PORT' bash '$HERE/run.sh' '$VENDOR' '$number' $extra || rc=\$?
+      RAY_ADDRESS='$head:$RAY_PORT' bash '$RUN_SH' '$VENDOR' '$number' $extra || rc=\$?
       echo \"\$(date -u +%FT%TZ) $run exit=\$rc\" >> '$STATUS'
       if [[ '$VENDOR' == amd && -d /mnt/shared ]]; then mkdir -p '$save' && cp -r '$LOGS' '$save/' && cp -r '$STORE/tb$R' '$save/' 2>/dev/null; fi
     " > "$LOGS/$run.launch.out" 2>&1 < /dev/null &
@@ -189,7 +203,7 @@ case "$COMMAND" in
     out="$LOGS/probe_engines"
     ov=()
     while IFS= read -r line; do ov+=("$line"); done < <(RAY_EXPERIMENTAL_NOSET_HIP_VISIBLE_DEVICES=1 RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES=1 \
-      bash "$HERE/run.sh" "$VENDOR" 1 --print | grep -E '^(generator\.inference_engine\.|trainer\.policy\.model\.path=|trainer\.strategy=)')
+      bash "$RUN_SH" "$VENDOR" 1 --print | grep -E '^(generator\.inference_engine\.|trainer\.policy\.model\.path=|trainer\.strategy=)')
     ov+=("trainer.placement.colocate_all=false" "$@")
     { echo "==== $(date -u +%FT%TZ) skyrl.train.entrypoints.serve"; printf '  %s\n' "${ov[@]}"; } > "$out.log"
     RAY_ADDRESS="$head:$RAY_PORT" FLA_TILELANG=0 VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=1800 \
@@ -210,8 +224,31 @@ case "$COMMAND" in
     ;;
   clean)
     run="${1:?run}"
-    rm -rf "$STORE/ckpts/$run" "$STORE/exports/$run"
+    dir="$(ckpt_dir "$run")" || exit 1
+    rm -rf "$STORE/ckpts/$run" "$STORE/exports/$run" "$dir"
     echo "removed checkpoints and exports of $run | $(df -h "$STORE" | awk 'NR == 2 {print $4 " free"}')"
+    ;;
+  ckpt-info)
+    # A checkpoint on two nodes has two parts. The weights (global_step_<n>/policy) are written by the trainer's
+    # workers, on the trainer's node. The state files (latest_ckpt_global_step.txt, and in global_step_<n>:
+    # trainer_state.pt, data.pt, fully_async_state.pt) are written by the process that runs the training loop, which
+    # Ray may have put on the other node. A resume reads each part on the node that process is on then.
+    run="${1:?run}"; dir="$(ckpt_dir "$run")" || exit 1
+    if [[ ! -d "$dir" ]]; then echo "ckpt: nothing at $dir"; exit 0; fi
+    echo "ckpt: $dir | latest_ckpt_global_step.txt: $(cat "$dir/latest_ckpt_global_step.txt" 2>/dev/null || echo none) | $(df -h "$dir" | awk 'NR == 2 {print $4 " free"}')"
+    for step in "$dir"/global_step_*; do
+      [[ -d "$step" ]] || continue
+      echo "  $(basename "$step"): weights $(du -sh "$step/policy" 2>/dev/null | cut -f1 || true) | state files: $(cd "$step" && ls trainer_state.pt data.pt fully_async_state.pt 2>/dev/null | tr '\n' ' ')"
+    done
+    ;;
+  ckpt-state-out)
+    run="${1:?run}"; dir="$(ckpt_dir "$run")" || exit 1
+    [[ -f "$dir/latest_ckpt_global_step.txt" ]] || exit 0      # no state files here: an empty answer
+    tar czf - -C "$dir" --exclude policy --exclude critic .
+    ;;
+  ckpt-state-in)
+    run="${1:?run}"; dir="$(ckpt_dir "$run")" || exit 1
+    mkdir -p "$dir" && tar xzf - -C "$dir"
     ;;
   *) echo "unknown command: $COMMAND" >&2; exit 2 ;;
 esac

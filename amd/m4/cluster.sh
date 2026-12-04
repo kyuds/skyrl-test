@@ -23,6 +23,8 @@
 #   bash skyrl-test/amd/m4/cluster.sh amd tail                # the status file and the end of the newest run log
 #   bash skyrl-test/amd/m4/cluster.sh amd pull plan/amd-support/runs/2026-11-23-m4
 #   bash skyrl-test/amd/m4/cluster.sh amd clean <run>         # the run's checkpoints, on both nodes
+#   bash skyrl-test/amd/m4/cluster.sh amd ckpt <run>          # what each node holds of the run's checkpoints (m4-long)
+#   bash skyrl-test/amd/m4/cluster.sh amd ckpt-join <run>     # copies the checkpoint's state files to the node that lacks them (m4-long)
 #   bash skyrl-test/amd/m4/cluster.sh amd down                # stop Ray on both nodes (the machines stay)
 #   bash skyrl-test/amd/m4/cluster.sh amd on 1 < script.sh    # run a script from stdin on node 1
 #
@@ -32,11 +34,18 @@
 # the same. KIT_SYNC_BUFFER=default leaves the sync buffer to SkyRL (run.sh).
 #   KIT_ROUND=3 KIT_SYNC_BUFFER=default bash skyrl-test/amd/m4/cluster.sh amd chain 1 2
 #
+# KIT_EXP=<folder> makes every command another experiment's that shares these scripts: its run.sh, its gcp_env.sh
+# and its folder in the push. ../m4-long/cluster.sh sets it and calls this file; unset, it is this milestone. With it:
+#   KIT_RUN_ENV="NAME=value ..."   goes in front of run.sh (KIT_KEEP_CKPT=1, KIT_CKPT=off)
+#   KIT_SMOKE_MORE="key=value ..." overrides added after the SMOKE settings below
+#   KIT_CHAIN_RUN_HOURS=<n>        how long chain.sh waits for one run
+#
 # It creates and deletes no machine. Addresses of the nodes are looked up at every call and are written nowhere in
 # this repo; `pull` replaces them in the logs it brings back (<node0>, <node1>).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AMD_DIR="$(cd "$HERE/.." && pwd)"
+EXP="${KIT_EXP:-m4}"                # the experiment's folder: its run.sh and gcp_env.sh
 VENDOR="${1:?usage: cluster.sh <amd|nvidia> <command> ...}"; shift
 COMMAND="${1:?usage: cluster.sh <amd|nvidia> <command> ...}"; shift
 export PATH="/opt/homebrew/bin:$PATH"
@@ -65,6 +74,7 @@ SMOKE=(
   generator.sampling_params.max_generate_length=1024 generator.eval_sampling_params.max_generate_length=1024
   trainer.algorithm.overlong_buffer_len=512 trainer.policy.optimizer_config.num_warmup_steps=0
   trainer.eval_interval=3 generator.eval_n_samples_per_prompt=2
+  ${KIT_SMOKE_MORE:-}
 )
 
 case "$VENDOR" in
@@ -90,7 +100,7 @@ case "$VENDOR" in
   nvidia)
     REMOTE_SKYRL=/work/SkyRL
     REMOTE_STORE=/work/store
-    source "$HERE/gcp_env.sh"
+    source "$AMD_DIR/$EXP/gcp_env.sh"
     source "$AMD_DIR/common/gcp/env.sh"
     resolve() {
       local rows name zone addr status
@@ -118,7 +128,7 @@ esac
 # call of node.sh, which hands it on to run.sh.
 if [[ -n "${KIT_ROUND:-}" ]]; then export KIT_ROUND; fi
 R="${KIT_ROUND:+/round$KIT_ROUND}"
-RENV="${KIT_ROUND:+KIT_ROUND=$KIT_ROUND }"
+RENV="${KIT_EXP:+KIT_EXP=$KIT_EXP }${KIT_ROUND:+KIT_ROUND=$KIT_ROUND }"
 NODE_SH="$REMOTE_SKYRL/skyrl-test/amd/m4/node.sh"
 node() { local i="$1"; shift; on "$i" <<<"${RENV}bash $NODE_SH $VENDOR $*"; }    # node <i> <command of node.sh> [arguments]
 scrub() { A0="${ADDR[0]}" A1="${ADDR[1]}" perl -pe 's/\Q$ENV{A0}\E(?![0-9])/<node0>/g; s/\Q$ENV{A1}\E(?![0-9])/<node1>/g; s/(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])/<address>/g'; }
@@ -131,7 +141,7 @@ start_run() {
   while [[ $# -gt 0 && "$1" != -- ]]; do ray_values+=("$1"); shift; done
   if [[ $# -gt 0 ]]; then shift; overrides=("$@"); fi
   # run.sh refuses the AMD vendor without the two variables the image sets; here it only prints the run's name.
-  run="$(KIT_VARIANT="$variant" RAY_EXPERIMENTAL_NOSET_HIP_VISIBLE_DEVICES=1 RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES=1 bash "$HERE/run.sh" "$VENDOR" "$number" --name)"
+  run="$(KIT_VARIANT="$variant" RAY_EXPERIMENTAL_NOSET_HIP_VISIBLE_DEVICES=1 RAY_EXPERIMENTAL_NOSET_CUDA_VISIBLE_DEVICES=1 bash "$AMD_DIR/$EXP/run.sh" "$VENDOR" "$number" --name)"
   # SkyRL's training loop runs as a Ray task, in a worker process, which has the environment of `ray start` and not
   # that of the shell that launches run.sh, and Ray may put it on either node. So where the TensorBoard files go (AMD
   # has no W&B key) is told to Ray on both nodes.
@@ -139,7 +149,7 @@ start_run() {
   bash "$0" "$VENDOR" down
   bash "$0" "$VENDOR" up ${ray_values[@]+"${ray_values[@]}"} ${logger[@]+"${logger[@]}"}
   for i in 0 1; do node "$i" watch "$run" "node$i"; done
-  on 0 <<<"${RENV}KIT_VARIANT='$variant' KIT_SYNC_BUFFER='${KIT_SYNC_BUFFER:-}' bash $NODE_SH $VENDOR start $number ${ADDR[0]} ${overrides[*]:-}" | scrub
+  on 0 <<<"${RENV}${KIT_RUN_ENV:+$KIT_RUN_ENV }KIT_VARIANT='$variant' KIT_SYNC_BUFFER='${KIT_SYNC_BUFFER:-}' bash $NODE_SH $VENDOR start $number ${ADDR[0]} ${overrides[*]:-}" | scrub
 }
 
 resolve
@@ -151,7 +161,7 @@ case "$COMMAND" in
     ;;
   push)
     for i in 0 1; do
-      COPYFILE_DISABLE=1 tar czf - -C "$AMD_DIR/.." --exclude __pycache__ amd/common amd/m1-2node amd/m2 amd/m3 amd/m4 |
+      COPYFILE_DISABLE=1 tar czf - -C "$AMD_DIR/.." --exclude __pycache__ amd/common amd/m1-2node amd/m2 amd/m3 amd/m4 $([[ "$EXP" == m4 ]] || echo "amd/$EXP") |
         put "$i" "mkdir -p $REMOTE_SKYRL/skyrl-test && tar xzf - -C $REMOTE_SKYRL/skyrl-test 2>/dev/null"
       echo "pushed to node $i (${NAME[$i]})"
     done
@@ -208,7 +218,7 @@ case "$COMMAND" in
     # the Mac is reachable. The kit's variables of this call (round, variant, sync buffer) go with it.
     [[ $# -ge 1 ]] || { echo "usage: cluster.sh $VENDOR chain <run number> [<run number> ...]" >&2; exit 2; }
     kit="$REMOTE_SKYRL/skyrl-test/amd/m4"
-    cenv="${RENV}KIT_VARIANT='${KIT_VARIANT:-}' KIT_SYNC_BUFFER='${KIT_SYNC_BUFFER:-}' KIT_CHAIN_LINK='${LINK_ENV[*]}'"
+    cenv="${RENV}${KIT_RUN_ENV:+$KIT_RUN_ENV }${KIT_CHAIN_RUN_HOURS:+KIT_CHAIN_RUN_HOURS=$KIT_CHAIN_RUN_HOURS }KIT_VARIANT='${KIT_VARIANT:-}' KIT_SYNC_BUFFER='${KIT_SYNC_BUFFER:-}' KIT_CHAIN_LINK='${LINK_ENV[*]}'"
     bash "$0" "$VENDOR" down
     on 0 <<<"pkill -f 'chain.s[h] $VENDOR' 2>/dev/null; mkdir -p $REMOTE_STORE/logs$R; ( $cenv nohup bash $kit/chain.sh $VENDOR head ${ADDR[0]} $* > $REMOTE_STORE/logs$R/m4_chain.head.out 2>&1 < /dev/null & ); sleep 3; cat $REMOTE_STORE/logs$R/m4_chain.head.out" | scrub
     on 1 <<<"pkill -f 'chain.s[h] $VENDOR' 2>/dev/null; mkdir -p $REMOTE_STORE/logs$R; ( $cenv nohup bash $kit/chain.sh $VENDOR worker ${ADDR[1]} ${ADDR[0]} > $REMOTE_STORE/logs$R/m4_chain.worker.out 2>&1 < /dev/null & ); sleep 3; cat $REMOTE_STORE/logs$R/m4_chain.worker.out" | scrub
@@ -237,6 +247,32 @@ case "$COMMAND" in
     ;;
   clean)
     both clean "${1:?usage: cluster.sh $VENDOR clean <run>}"
+    ;;
+  ckpt)
+    both ckpt-info "${1:?usage: cluster.sh $VENDOR ckpt <run>}"
+    ;;
+  ckpt-join)
+    # A checkpoint's state files are written on the node of the process that runs the training loop, its weights on
+    # the trainer's node (node.sh, ckpt-info). A second launch reads the state files on the node its own training
+    # loop is on, which is Ray's choice again, and starts from the base model without a word when they are not
+    # there. This copies them from the node that has them to the other one, through the Mac (they are small), so that
+    # the second launch finds them on either node. It copies no weights: the trainer has to be on the node it was on.
+    run="${1:?usage: cluster.sh $VENDOR ckpt-join <run>}"
+    tmp="$(mktemp -d)"
+    have=()
+    for i in 0 1; do
+      on "$i" <<<"${RENV}bash $NODE_SH $VENDOR ckpt-state-out $run" > "$tmp/state$i.tgz"
+      if tar tzf "$tmp/state$i.tgz" 2>/dev/null | grep -q 'latest_ckpt_global_step.txt'; then have+=("$i"); fi
+    done
+    case "${#have[@]}" in
+      0) echo "neither node has state files of $run: there is no checkpoint to resume from" ;;
+      1) src="${have[0]}"; dst=$((1 - src))
+         put "$dst" "${RENV}bash $NODE_SH $VENDOR ckpt-state-in $run" < "$tmp/state$src.tgz"
+         echo "state files of $run copied from node $src to node $dst ($(tar tzf "$tmp/state$src.tgz" | grep -c -v '/$') files)" ;;
+      2) echo "both nodes have state files of $run already; nothing copied. If they name different steps, the newer one is the run's:" ;;
+    esac
+    rm -r "$tmp"
+    both ckpt-info "$run"
     ;;
   probe-packed)
     node 0 probe-packed "${ADDR[0]}" "$@" | scrub
