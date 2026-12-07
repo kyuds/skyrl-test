@@ -4,6 +4,11 @@ weight sync, on the runs in W&B.
 Run on the Mac:
     source ~/.zprofile
     SkyRL/.venv/bin/python -I -B skyrl-test/amd/m4-long/compare.py
+    KIT_STEPS=50 SkyRL/.venv/bin/python -I -B skyrl-test/amd/m4-long/compare.py
+
+KIT_STEPS=N takes N as the last step of every run, for a run that is cut short or read
+before its end: N in place of 200 in everything below, the blocks being those that end at or before step N (12
+blocks, steps 1 to 48, for N = 50). A run counts as complete when it has N steps, whatever came after them.
 
 It reads every run named m4-long_<vendor>_<hardware>_r<n> from the W&B project amd-support-m4-long, prints each metric
 step by step for all runs, and then four blocks.
@@ -42,6 +47,7 @@ is written anywhere.
 
 import itertools
 import math
+import os
 import statistics
 import sys
 from pathlib import Path
@@ -49,10 +55,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 from compare_lib import GRAD, LP, REWARD, compare, mean, rel, verdict  # noqa: E402
 
-STEPS = 200                                              # trainer.max_training_steps of run.sh
+STEPS = int(os.environ.get("KIT_STEPS", 200))            # 200: trainer.max_training_steps of run.sh
 BLOCK = 4                                                # optimizer steps in one step of m3-long
-BLOCKS = STEPS // BLOCK                                  # 50
-LAST = 10                                                # the window of block 2: the last 10 blocks, steps 161 to 200
+BLOCKS = STEPS // BLOCK                                  # 50 whole blocks in 200 steps
+END = BLOCK * BLOCKS                                     # the last step inside a whole block: 200
+LAST = min(10, BLOCKS)                                   # the window of block 2: the last 10 blocks, steps 161 to 200
 FWD_LP = "policy/rollout_train_logprobs_abs_diff_mean"   # vLLM against the forward pass before the step's update
 SYNC = "timing/sync_weights"                             # pause generation, send the weights, resume
 TRANSFER = "timing/sync_weights_only_transfer"           # the send alone
@@ -76,7 +83,7 @@ def rms(xs):
 
 
 def blocks(name, key, val):
-    """The metric's mean over each block of 4 steps: 50 values, block 1 first."""
+    """The metric's mean over each whole block of 4 steps: 50 values for 200 steps, block 1 first."""
     return [mean(val(name, key, s) for s in range(BLOCK * b + 1, BLOCK * b + BLOCK + 1)) for b in range(BLOCKS)]
 
 
@@ -97,9 +104,9 @@ def checks(a, done_nv, val, run_mean):
         dr = val(a, REWARD, STEPS) - val(n, REWARD, STEPS)
         print(f"      reward at step {STEPS} within 0.05: {val(a, REWARD, STEPS):.4f} vs {val(n, REWARD, STEPS):.4f} ({dr:+.4f})  {verdict(abs(dr) <= 0.05)}")
         r_a, r_n = blocks(a, REWARD, val), blocks(n, REWARD, val)
-        print(f"      (not a bound) reward of the last block, steps {STEPS - BLOCK + 1} to {STEPS} (4,096 rollouts): {r_a[-1]:.4f} vs {r_n[-1]:.4f} ({r_a[-1] - r_n[-1]:+.4f})")
+        print(f"      (not a bound) reward of the last block, steps {END - BLOCK + 1} to {END} (4,096 rollouts): {r_a[-1]:.4f} vs {r_n[-1]:.4f} ({r_a[-1] - r_n[-1]:+.4f})")
         w_a, w_n = mean(r_a[-LAST:]), mean(r_n[-LAST:])
-        print(f"      (not a bound) mean reward of steps {STEPS - LAST * BLOCK + 1} to {STEPS}: {w_a:.4f} vs {w_n:.4f} ({w_a - w_n:+.4f})")
+        print(f"      (not a bound) mean reward of steps {END - LAST * BLOCK + 1} to {END}: {w_a:.4f} vs {w_n:.4f} ({w_a - w_n:+.4f})")
         g1 = rel(val(a, GRAD, 1), val(n, GRAD, 1))
         print(f"      first-step grad norm within 10%: {val(a, GRAD, 1):.4f} vs {val(n, GRAD, 1):.4f} ({g1:+.1%})  {verdict(abs(g1) <= 0.10)}")
     # The weight sync: reported, not bounded. Once per AMD run, with every NVIDIA run beside it.
@@ -129,7 +136,7 @@ if done:
 if len(done) < 2:
     print("    fewer than two complete runs: no pair to read yet")
 else:
-    print(f"    pair: root mean square of the block-reward difference, over blocks 1 to {BLOCKS} / over blocks {BLOCKS - 19} to {BLOCKS}; the largest; at block {BLOCKS}")
+    print(f"    pair: root mean square of the block-reward difference, over blocks 1 to {BLOCKS} / over blocks {max(1, BLOCKS - 19)} to {BLOCKS}; the largest; at block {BLOCKS}")
     for x, y in itertools.combinations(done, 2):
         kind = "one vendor " if runs[x]["vendor"] == runs[y]["vendor"] else "two vendors"
         diffs = [p - q for p, q in zip(per_run[x], per_run[y])]

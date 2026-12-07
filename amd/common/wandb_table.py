@@ -53,7 +53,14 @@ ROWS = [
 def series(run, metric, through):
     """[(step, value)] of one metric, every logged step up to `through` (None: all of them)."""
     out = []
-    for row in run.scan_history(keys=["_step", metric], page_size=1000):
+    try:
+        rows = list(run.scan_history(keys=["_step", metric], page_size=1000))
+    except Exception as error:  # noqa: BLE001
+        # W&B refuses to scan some runs by step (seen on a run in state `failed`, 2026-12-06); see compare_lib.series.
+        if "_step" not in str(error):
+            raise
+        rows = run.history(keys=[metric], samples=100000, pandas=False)
+    for row in rows:
         if row.get(metric) is not None and (through is None or row["_step"] <= through):
             out.append((row["_step"], row[metric]))
     return sorted(out)

@@ -48,7 +48,15 @@ STEPS = 20
 
 def series(run, key):
     out = {}
-    for row in run.scan_history(keys=[key, "_step"]):
+    try:
+        rows = list(run.scan_history(keys=[key, "_step"]))
+    except Exception as error:  # noqa: BLE001
+        # W&B refuses to scan some runs by step ("Step column '_step' not found in schema": seen on a run in state
+        # `failed`, 2026-12-06). The sampled history holds the same rows as long as the run has fewer than `samples`.
+        if "_step" not in str(error):
+            raise
+        rows = run.history(keys=[key], samples=100000, pandas=False)
+    for row in rows:
         if row.get(key) is not None:
             out[int(row["_step"])] = float(row[key])
     return out

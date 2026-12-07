@@ -324,6 +324,19 @@ EXPERIMENTS = [
         "Colocated on one 8-GPU node, router replay off. Kit: `skyrl-test/amd/m3-long/`.",
         panels=LEARNING + COST,
     ),
+    dict(
+        key="m4-long",
+        tag="m4-long",
+        project="amd-support-m4-long",
+        title="Milestone 4 at m3-long's mini-batch for 200 steps: Qwen3.5-35B-A3B on DAPO, fully async, two nodes",
+        what="Milestone 4's run with 64 prompts a step (1,024 rollouts) for 200 steps: m3-long's mini-batch and "
+        "m3-long's number of optimizer steps, a fully-async step being one optimizer step. The trainer on one "
+        "8-GPU node, 4 vLLM engines of TP2 on a second node, the whole model sent after every step. AMD in the "
+        "image `megatron-rocm-cda222a1` at SkyRL's default weight sync. Kit: `skyrl-test/amd/m4-long/`.",
+        panels=LEARNING + ASYNC + COST,
+        merge_resumed=True,   # wandb_figures.py: the launches of a run that resumed are one line
+        smooth=10,            # wandb_figures.py: 200 steps a run; the bold line is the mean over 10 steps
+    ),
 ]
 
 # Variants drawn by default, by experiment. Every other variant is in the section's run list, switched off.
@@ -438,16 +451,19 @@ def section(api, e):
     drawn, listed = [], []  # (run, vendor, kind)
     project_of = {}
     for r, c, project in experiment_runs(api, e):
-        if c is None or c[0] not in tags_of(e) or c[4] not in ("main-run", "variant"):
+        # merge_resumed: a launch that died after its first step and was resumed is part of its run. It is drawn, in
+        # the color of the run's other launch. A variant's dead launch (a smoke run) is listed, switched off.
+        earlier = bool(e.get("merge_resumed")) and c is not None and c[0] == e["tag"] and c[4] == "incomplete"
+        if c is None or c[0] not in tags_of(e) or (c[4] not in ("main-run", "variant") and not earlier):
             continue
         if c[0] != e["tag"] and project == e["project"]:
             continue
         twin = c[0] != e["tag"]
         if twin and c[4] != "main-run":
             continue
-        shown = c[4] == "main-run" or c[3] in SHOW_VARIANTS.get(e["tag"], [])
+        shown = c[4] == "main-run" or c[3] in SHOW_VARIANTS.get(e["tag"], []) or (earlier and not c[3])
         # A twin is drawn, in the colors of a variant: it is another experiment's main run.
-        (drawn if shown else listed).append((r, c[1], "twin" if twin else c[4]))
+        (drawn if shown else listed).append((r, c[1], "twin" if twin else "main-run" if earlier and not c[3] else c[4]))
         project_of[r.id] = project
     if e["project"] not in project_of.values():
         # A round whose own runs are not uploaded yet: its project may not exist, and a run set of a missing
@@ -456,12 +472,17 @@ def section(api, e):
         return []
 
     settings, lines, counts = {}, [], {}  # settings: project -> run id -> RunSettings
+    slot = {}  # merge_resumed: (family, run name) -> its color's index, so the launches of a run share a color
     for r, vendor, kind in drawn + listed:
         off = (r, vendor, kind) in listed
         # A variant that is drawn takes its vendor's main colors; a twin takes the variant colors.
         family = (vendor, "variant" if kind == "twin" or off else "main-run")
-        i = counts.get(family, 0)
-        counts[family] = i + 1
+        if e.get("merge_resumed") and (family, r.name) in slot:
+            i = slot[(family, r.name)]
+        else:
+            i = counts.get(family, 0)
+            counts[family] = i + 1
+            slot[(family, r.name)] = i
         palette = COLORS[family]
         settings.setdefault(project_of[r.id], {})[r.id] = wr.RunSettings(color=palette[i % len(palette)], disabled=off)
         state = "" if r.state == "finished" else f", {r.state}"
@@ -483,7 +504,7 @@ def section(api, e):
             wr.LinePlot(title=title, x="Step", y=[metric], layout=wr.Layout(x=8 * (i % 3), y=6 * (i // 3), w=8, h=6))
         )
 
-    kinds = [expr.Tags().isin([e["tag"]]), expr.Tags().isin(["main-run", "variant"])]
+    kinds = [expr.Tags().isin([e["tag"]]), expr.Tags().isin(["main-run", "variant"] + (["incomplete"] if e.get("merge_resumed") else []))]
     runsets = [
         wr.Runset(
             entity=ENTITY,

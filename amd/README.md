@@ -4,11 +4,10 @@ Everything that has been run for the AMD support work (`plan/amd-support/goals.m
 the map: what each experiment asks, which script runs it, what was run, and where its result is written down.
 Nothing here contains keys.
 
-State on 2026-12-04: **every experiment here but `m4-long/` has run on both vendors, and no machine is up.**
+State on 2026-12-06: **every experiment here has run on both vendors, and no machine is up.**
 Milestones 0 to 5b, the two experiments beside them, the investigations and `m3-long/` (milestone 3 at twice the
 batch for 50 steps, after Charlie's feedback of 2026-11-30; two runs a vendor, ended 2026-12-02 and 2026-12-03) are
-complete. `m4-long/` (milestone 4 at m3-long's batch and length) is written and checked on the Mac and has run on
-no GPU. The
+complete, and so is `m4-long/` (milestone 4 at m3-long's batch and length; two runs a vendor, ended 2026-12-06). The
 results in short, one table and one
 figure per experiment: `plan/amd-support/results-at-a-glance.md` in the workspace; the consolidated report: `plan/amd-support/report.md`.
 
@@ -40,7 +39,7 @@ runs, the parameters, how the vendors are compared, what is measured, how to run
 | [`codecontest/`](codecontest/) | **Qwen3.5-4B on CodeContest, multi-turn agent rollouts in Daytona sandboxes.** Also the fault-1 probe at this model's sizes and the vLLM attention-backend benchmark | One AMD pod, one NVIDIA node; `launch.sh` on the Mac hands the Daytona key over stdin |
 | **After the report** (Charlie's feedback of 2026-11-30) | | |
 | [`m3-long/`](m3-long/) | **Milestone 3 at twice the batch for 50 steps.** `run.sh` is milestone 3's with six config keys changed: 256 prompts a step, mini-batches of 64, 50 steps, and a checkpoint every 10 steps that a second launch resumes from. **Run on both vendors, 2026-12-01 to 2026-12-03: two runs each, 50 steps, exit 0** | Two AMD pods and two NVIDIA nodes, one run each |
-| [`m4-long/`](m4-long/) | **Milestone 4 at m3-long's batch and length.** `run.sh` is milestone 4's with seven config keys changed: optimizer steps of 64 prompts, 200 of them (m3-long's 50 steps of 4), the recipe's warmup, and a checkpoint every 40 steps that a second launch resumes from. It is driven by milestone 4's `cluster.sh`, `node.sh` and `chain.sh` (`KIT_EXP`). **Not run: written 2026-12-04** | Two AMD pods and two NVIDIA nodes a run, or the same pair for both runs |
+| [`m4-long/`](m4-long/) | **Milestone 4 at m3-long's batch and length.** `run.sh` is milestone 4's with seven config keys changed: optimizer steps of 64 prompts, 200 of them (m3-long's 50 steps of 4), the recipe's warmup, and a checkpoint every 40 steps that a second launch resumes from. It is driven by milestone 4's `cluster.sh`, `node.sh` and `chain.sh` (`KIT_EXP`). **Run 2026-12-04 to 2026-12-06, two runs a vendor** | Two AMD pods and two NVIDIA nodes a run, or the same pair for both runs |
 | **Investigations** | | |
 | [`fault1/`](fault1/) | **Does a setting, or ROCm 10.1, remove the bf16 matrix-multiply fault?** AMD only | One AMD pod with two containers |
 | [`m5a-gap/`](m5a-gap/) | **Why NVIDIA's router-replay runs were ahead of AMD's in the second half of milestone 5a.** No run script of its own: every run is `m5a/run.sh` with at most one variable | AMD pods; NVIDIA nodes that work through a queue and stop themselves |
@@ -150,7 +149,7 @@ Milestones 2 and 4 first ran in round 2 without the variable, so their round-2 p
 | Milestone 5b, 2026-11-26 | `megatron-rocm-cda222a1`, by digest | `causal-conv1d` and `mamba-ssm` built for ROCm; vLLM's MoE router gate kept off its bf16x3 kernel | `main` @ `9cbb1bc0` | The same two | `amd-support-r3-m5b` |
 | 5a's gap, 2026-11-28 and 29 | `megatron-rocm-483b0d36` | Nothing more | `main` @ `9cbb1bc0` | `kyuds-amd-gap-b200-1` to `-4` (the first made no run) | `amd-support-r3-m5a`, tag `m5a-gap` |
 | `m3-long/` | `megatron-rocm-cda222a1`, by digest: the PR's head | Nothing more | `main` @ `9cbb1bc0` | `kyuds-amd-m3l-b200-1`, `-2` (deleted) | `amd-support-m3-long` |
-| `m4-long/` (not run) | `megatron-rocm-cda222a1`, by digest | `NCCL_IB_HCA=ionic_0` for Ray on both nodes, as milestone 4 | `main` @ `9cbb1bc0` | `kyuds-amd-m4l-b200-1`, `-2` (not created) | `amd-support-m4-long` |
+| `m4-long/` | `megatron-rocm-cda222a1`, by digest | `NCCL_IB_HCA=ionic_0` for Ray on both nodes, as milestone 4 | `main` @ `9cbb1bc0` | `kyuds-amd-m4l-b200-1`, `-2` and `kyuds-amd-m4lb-b200-1`, `-2` (deleted 2026-12-06) | `amd-support-m4-long` |
 
 Every AMD run is on nodes of 8 MI355X of one cluster, in a pod printed by [`common/pod.sh`](common/pod.sh) (its
 header lists the pod names). Each experiment's `gcp_env.sh` names its NVIDIA nodes and their SkyRL commit. Every

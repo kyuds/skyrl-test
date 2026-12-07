@@ -5,8 +5,13 @@ on the 8 GPUs of one node and four vLLM engines on the 8 GPUs of another) ran 20
 [`../m3-long/`](../m3-long/) made milestone 3 again at twice the batch for 50 steps. Daniel, 2026-12-04: milestone 4
 with the same batch and steps as that rerun. This folder is that experiment.
 
-**State on 2026-12-04: the kit is written and checked on the Mac. Nothing of it has run on a GPU, and no machine
-exists for it.**
+**State on 2026-12-06: all of it has run on both vendors, two runs of 200 steps each, and no machine is up.** The
+four runs are one curve to about step 56, collapse together near step 60, and differ run by run after that; 4 of
+the 16 checks pass over 200 steps and 9 of 16 over the first 50. One AMD run and one NVIDIA run reached step 200 in
+two launches, resumed from a checkpoint (section 6). The results are in the workspace:
+`plan/amd-support/results-2026-12-05-m4-long-step50.md` (steps 1 to 50) and
+`plan/amd-support/results-2026-12-06-m4-long.md` (all 200), the hour-by-hour record in
+`plan/amd-support/runs/2026-12-04-m4-long/events.md`.
 
 Sections 1 to 4 are the bird's-eye view: what is to run, with which parameters, how the vendors are compared, and
 what is measured. Sections 5 to 7 are how to run it, what a lost machine takes, and what is verified.
@@ -22,11 +27,11 @@ crossing after every step.
 
 | Order | What | Vendor, GPUs | Why | State |
 |---|---|---|---|---|
-| 1 | The link: an NCCL group shaped like the weight sync (`probe-group`), then a 3-step smoke run | AMD, two pods of 8 MI355X | The pair of nodes syncs weights and the run script starts in this image | Not run |
-| 2 | The checkpoint test (section 5): a 2-step smoke run with a checkpoint after each step, then the same run again | AMD | Does a checkpoint save on two nodes, where do its two parts land, and does a second launch resume from it | Not run |
-| 3 | Tests 1 and 2 | NVIDIA, two spot nodes of 8 B200 | The same, with the checkpoint on a boot disk | Not run |
-| 4 | `m4-long_amd_mi355x_r1`, `_r2` | AMD, one pair after the other, or two pairs side by side | The run, and the same run again: how far two runs of one vendor are apart | Not run |
-| 5 | `m4-long_nvidia_b200_r1`, `_r2` | NVIDIA, the same choice | The reference, twice | Not run |
+| 1 | The link: an NCCL group shaped like the weight sync (`probe-group`), then a 3-step smoke run | AMD, two pods of 8 MI355X | The pair of nodes syncs weights and the run script starts in this image | Passed 2026-12-04: 1.0 GiB broadcast in 0.022 s; 3 steps, exit 0 |
+| 2 | The checkpoint test (section 5): a 2-step smoke run with a checkpoint after each step, then the same run again | AMD | Does a checkpoint save on two nodes, where do its two parts land, and does a second launch resume from it | Passed 2026-12-05: both parts land on node 0; a run killed after step 2's checkpoint resumes from it |
+| 3 | Tests 1 and 2 | NVIDIA, two spot nodes of 8 B200 | The same, with the checkpoint on a boot disk | Passed 2026-12-05: broadcast in 0.16 s; the resume also from a checkpoint whose successor was half written |
+| 4 | `m4-long_amd_mi355x_r1`, `_r2` | AMD, one pair after the other, or two pairs side by side | The run, and the same run again: how far two runs of one vendor are apart | Done 2026-12-05 and 2026-12-06, two pairs side by side, exit 0. Run 2 in two launches: its weight sync hung after step 190 and it resumed from step 160 |
+| 5 | `m4-long_nvidia_b200_r1`, `_r2` | NVIDIA, the same choice | The reference, twice | Done 2026-12-06, two pairs side by side, exit 0. Run 1 in two launches: its engine node was preempted at step 141 and it resumed from step 120 |
 
 **How long a run takes** [computed on 2026-12-04, not measured at this batch]. In milestone 4 the trainer sets the
 pace: the engines are about six steps of rollouts ahead of it. The forward pass and the update are one sequence at a
@@ -90,7 +95,7 @@ steps, 144 groups in flight, the trainer's and the engines' layout, the `nccl` w
 | Choice | Taken | Considered, and why it lost |
 |---|---|---|
 | What "the same batch and steps" is for a trainer whose step is one optimizer step | The same mini-batch (64 prompts) and the same number of optimizer steps (200): the model sees what it sees in m3-long, and four steps here are one step there | **50 steps of 64 prompts**: m3-long's step count read literally. It is a quarter of m3-long's training (51,200 rollouts); m3-long's reward at that point, its step 12 or 13, is 0.00 to 0.10, in the steep part of the curve, and each point is the mean over 1,024 rollouts, noisier than milestone 3's own 2,048. It would take 5 to 7 hours and need no checkpoint. **50 steps of 256 prompts**: m3-long's two numbers read literally. A step is then one optimizer step on 4,096 rollouts: 50 updates where m3-long has 200, at the same cost as the choice taken, and it needs more groups in flight than the engines admit (256 at least, against 144 now) |
-| Groups in flight (`num_parallel_generation_workers`) | 144, the recipe's and milestone 4's | **288**, the same 4.5 optimizer steps of rollouts as in milestone 4: it is 4,608 rollouts in flight, over the 4,096 the four engines admit at once, and one more key changed. At 144 the rollouts a step trains on are fresher than in milestone 4 (tradeoffs) |
+| Groups in flight (`num_parallel_generation_workers`) | 144, the recipe's and milestone 4's | **288**, twice milestone 4's as the batch is twice: it is 4,608 rollouts in flight, over the 4,096 the four engines admit at once, and one more key changed. At 144 the engines already fill the buffer (tradeoffs) |
 | Checkpoints | Every 40 steps, kept on the trainer's node | **None**, as milestone 4: a lost node then costs up to 29 hours of two nodes. **The cluster's shared volume on AMD**: a checkpoint is 460 GB, two exist during a save, and the volume is 2 TB for everyone |
 | The driver scripts | Milestone 4's `cluster.sh`, `node.sh` and `chain.sh`, told which experiment they drive (`KIT_EXP`) | **Copies in this folder**: 700 lines that would drift from the ones that have run |
 
@@ -100,10 +105,10 @@ steps, 144 groups in flight, the trainer's and the engines' layout, the `nccl` w
   on one machine each.
 - **A checkpoint on two nodes has two parts, and they can land on different nodes** (section 6). The resume is
   the part of this kit most likely to need a fix on the first test.
-- **The rollouts are fresher than in milestone 4.** 144 groups in flight are 2.25 steps of 64 where they were 4.5
-  steps of 32, so the log-prob difference, which here includes how far the weights moved since a rollout was
-  sampled, is not comparable with milestone 4's number. It is comparable between the vendors, which is what the
-  experiment reads.
+- **The rollouts a step trains on are about 7 steps old, as in milestone 4.** The engines fill the buffer to its
+  limit, 64 x (8 + 1) = 576 groups, whatever the number in flight: 460 to 467 finished groups wait at every step
+  of AMD's run 1 [measured, 2026-12-05]. The log-prob difference here therefore includes how far the weights moved
+  in 7 steps.
 - **If the engines do not keep ahead of the trainer** at 64 groups a step, the trainer waits for rollouts, the
   step time becomes the engines' time, and the estimate of section 1 is too low. `timing/wait_for_generation_buffer`
   and the buffer's fill say so at step 1.
@@ -307,7 +312,7 @@ SkyRL/.venv/bin/python -I -B skyrl-test/amd/m4-long/compare.py
 A run loses at most the steps since its latest checkpoint: up to 40 steps, 3 to 6 hours.
 
 **A checkpoint here has two parts** [read in SkyRL at `9cbb1bc0`, `skyrl/train/trainer.py:1769` and
-`skyrl/train/fully_async_trainer.py:1226`; not run]:
+`skyrl/train/fully_async_trainer.py:1226`; in every launch here both parts were on node 0]:
 
 | Part | Written by | On which node |
 |---|---|---|
@@ -355,26 +360,42 @@ SkyRL's own config parser and validators (`../common/check_configs.sh`):
 - `run.sh` resolves to one config on both vendors, on every key, and SkyRL's validation accepts it.
 - That config is milestone 4's with the seven changes of `reference/changes_from_m4.txt` and no other, and SkyRL's
   recipe with the 21 changes of `reference/changes_from_recipe.txt` and no other.
-- Every script parses; `compare.py` runs to the end on made-up runs of 200 steps and has read no real run.
+- Every script parses.
 
-Read in SkyRL's code, not run:
+Verified on both vendors, 2026-12-04 to 2026-12-06 (the event log has each):
 
-- The fully-async trainer saves and loads checkpoints, with the list of consumed prompts.
-- Where each part of a checkpoint is written, and what a second launch does without the state files (section 6).
-- Old checkpoints are removed on the trainer's nodes and on the training loop's node.
+- The smoke run, a checkpoint on two nodes (both parts on node 0, the head's), `ckpt` and `ckpt-join`, and a resume
+  from a checkpoint, in the tests and in the real runs (AMD run 2 from step 160, NVIDIA run 1 from step 120 after
+  section 6's steps for a preempted node).
+- The engines hold the checkpoint's weights after a resume: the forward-pass log-prob difference of the first
+  resumed step is 0.016 on AMD.
+- A whole run of 200 steps at 64 prompts, twice a vendor, and `compare.py` on the four runs.
+- An AMD run that was launched twice uploads as two W&B runs of one name, one per TensorBoard event file
+  (`../common/tb_to_wandb.py` on a folder holding that launch's file), and `compare.py` reads them as one run.
 
-Not verified, on any GPU:
+Read in SkyRL's code, and not seen in a run:
 
-- Anything of this experiment: the smoke run, a checkpoint on two nodes, `ckpt` and `ckpt-join`, a resume, a
-  whole step at 64 prompts, the chain waiting 48 hours.
-- That milestone 4's driver scripts, with `KIT_EXP` set, do for this folder what they did for milestone 4.
-- That a resumed fully-async run continues as the uninterrupted run would have.
-- How an AMD run that was launched twice uploads from its TensorBoard files.
+- What a second launch does without the state files (section 6): no launch here was made without them.
+- That a checkpoint's state files can land on the other node than its weights: in every launch here both were on
+  node 0.
+
+Seen in the runs and worth knowing before the next one:
+
+- **A resumed run does not continue as the uninterrupted run would have.** The rollout buffer starts empty after a
+  resume, so the first resumed steps train on the groups that finish first: 735 and 926 tokens a response at AMD run
+  2's steps 161 and 162, where its first launch had 2,594 and 2,624.
+- **The trainer writes one more checkpoint when the loop ends**, numbered one past the last step
+  (`skyrl/train/fully_async_trainer.py:757` at `9cbb1bc0`). A run that ends well removes it on the head's node.
+- **`cluster.sh amd pull` can return without some files**: its kubectl calls have a 60 s request timeout, which cuts
+  a long stream. Compare the file names on the pod with those on the Mac before deleting a pod.
+- **One AMD weight sync in about 430 hung** (run 2, after step 190: 1,890 s, then `ActorDiedError`). The cause is
+  not found; the relaunch passed the same step.
+- **The reward and log-prob bounds of `compare.py` do not hold between two runs of one vendor** once the recipe
+  collapses near step 60. `KIT_STEPS=50` reads the first 50 steps only.
 
 Assumed:
 
-- The engines keep ahead of the trainer at 64 groups a step, as they do at 32 (section 1).
-- Ray puts the trainer on the head's node, as in every run of milestone 4.
+- Ray puts the trainer on the head's node, as in every run of milestone 4 and in every launch here.
 - A checkpoint is 460 GB, as at m3-long: the same model and optimizer.
 
 ## Files
