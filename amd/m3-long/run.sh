@@ -172,6 +172,17 @@ case "${KIT_CKPT:-on}" in
   off) CKPT_EVERY=-1; RESUME=null ;;
   *)   echo "KIT_CKPT is on or off, not ${KIT_CKPT}" >&2; exit 2 ;;
 esac
+# KIT_ENGINE_MEMORY=<fraction>: vLLM's gpu_memory_utilization in place of the recipe's 0.7. In the ROCm 10.1 image
+#   (vLLM 0.35) an engine process takes GPU memory beyond that budget and outside PyTorch's allocator, up to 64 GiB a
+#   GPU in step 5's generation, and at 0.7 that GPU fills and the run stops (three attempts, 2026-12-22).
+# KIT_CKPT_EVERY=<steps>: the checkpoint interval in place of 10.
+# Both show in the run log's list of settings.
+if [[ -n "${KIT_ENGINE_MEMORY:-}" ]]; then ENGINE_MEMORY="$KIT_ENGINE_MEMORY"; fi
+if [[ -n "${KIT_CKPT_EVERY:-}" && "${KIT_CKPT:-on}" == on ]]; then CKPT_EVERY="$KIT_CKPT_EVERY"; fi
+# KIT_ENGINE_KWARGS=<json>: vLLM engine arguments in place of ENGINE_INIT_KWARGS above (the whole JSON, so it repeats
+#   the recipe's gdn_prefill_backend). Used to turn off vLLM 0.35's extensible KV cache:
+#   KIT_ENGINE_KWARGS='{"gdn_prefill_backend": "triton", "enable_extensible_kv_cache": false}'
+if [[ -n "${KIT_ENGINE_KWARGS:-}" ]]; then ENGINE_INIT_KWARGS="$KIT_ENGINE_KWARGS"; fi
 
 # The settings above that only this experiment and milestone 3 have, each with its config key.
 MORE=(

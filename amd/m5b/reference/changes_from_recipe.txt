@@ -3,6 +3,15 @@
 # fails when these lines are not exactly the difference between the two. Lines that start with # are not compared.
 # Names, paths and the logger are bookkeeping and are not listed.
 #
+# On a SkyRL checkout with the megatron-core bump (main @ 2ee16714, https://github.com/NovaSky-AI/SkyRL/pull/2849; the
+# PR branch from 3d2d6dd0 on) common/check_configs.sh fails here with one change that is not listed:
+#   trainer.policy.megatron_config.optimizer_config_kwargs.use_precision_aware_optimizer: True -> False
+# The recipe sets that key since the bump, because megatron-core now accepts optimizer_cpu_offload only together
+# with it. m5b/run.sh turns the offload on and does not set the key: its runs (2026-11-27) are on main @ 9cbb1bc0,
+# where this list is exact. Before milestone 5b is run on the newer code, add the key to run.sh beside
+# optimizer_cpu_offload; as written the run is expected to be rejected at startup [read in the commit's message
+# and the recipe's diff, not run].
+#
 # No checkpoint during the run: a checkpoint of this model is 60 GB and nothing reads it (plan/amd-support/plan-m5.md, 4.3).
 # 20 steps: goals.md, criterion M5 ("completes 20 GSM8K steps"); the recipe runs its 20 epochs.
 trainer.ckpt_interval: 10 -> -1

@@ -130,6 +130,9 @@ MORE=(
   "trainer.policy.megatron_config.moe_grouped_gemm=${MOE_GROUPED_GEMM:?}"
   "trainer.policy.megatron_config.moe_router_score_function=${MOE_ROUTER_SCORE_FN:?}"
   "trainer.policy.megatron_config.moe_router_enable_expert_bias=${MOE_ROUTER_EXPERT_BIAS:?}"
+  # megatron-core from 73c11cf6 on (SkyRL main @ 2ee16714) accepts the offload only together with
+  # optimizer_config_kwargs.use_precision_aware_optimizer=true, which this list does not set: it is the config of the
+  # runs of 2026-11-27, on main @ 9cbb1bc0. reference/changes_from_recipe.txt has what to do on the newer code.
   "trainer.policy.megatron_config.optimizer_config_kwargs.optimizer_cpu_offload=${OPTIMIZER_OFFLOAD:?}"
   "trainer.policy.megatron_config.optimizer_config_kwargs.optimizer_offload_fraction=${OPTIMIZER_OFFLOAD_FRACTION:?}"
   "trainer.policy.megatron_config.empty_cuda_cache=${EMPTY_CUDA_CACHE:?}"

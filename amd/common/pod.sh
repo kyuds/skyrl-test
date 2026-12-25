@@ -20,6 +20,23 @@
 #   megatron-rocm-cda222a1   milestone 5b: 483b0d36 plus causal-conv1d and mamba-ssm built for ROCm, and vLLM's MoE
 #                            router gate kept off its ROCm bf16x3 GEMM. 5b named it by digest, M5B_IMAGE below, because
 #                            the tag may be pushed a second time and the digest keeps the pod on the build that was checked.
+# Later image, for a run on SkyRL's main after its vLLM 0.35 bump:
+#   megatron-rocm-e3299f5b   main @ b3253fc2 plus PR 2751 at e3299f5b, on vllm/vllm-openai-rocm:v0.35.0-rocm101 (ROCm
+#                            10.1, vLLM 0.35.0, megatron-core 73c11cf6). ROCm 10.1 fixes fault 1, so this image does not
+#                            set TENSILE_STREAMK_DYNAMIC_GRID; it keeps NCCL_LAUNCH_ORDER_IMPLICIT=1. SkyRL in it turns
+#                            off vLLM's extensible KV cache on ROCm, without which the 35B recipe runs a GPU out of
+#                            memory in step 5. Named by digest, ROCM101_IMAGE below (--image rocm101).
+#   megatron-rocm-3a93868a   the same image one commit earlier, without that default: the 35B recipe needs
+#                            KIT_ENGINE_KWARGS with "enable_extensible_kv_cache": false in it (--image
+#                            megatron-rocm-3a93868a; digest sha256:9b8a2ee2…4f5579). Two builds on that parent image
+#                            came before it and do not train or lack a package: megatron-rocm-c7548cdc
+#                            (TransformerEngine rejects the parent's flash-attn 2.8.4, and the lock's torchcodec cannot
+#                            load) and megatron-rocm-01d8e828 (torchcodec fixed, flash-attn not).
+#   megatron-rocm-3d2d6dd0   the merge commit under 3a93868a (main @ b3253fc2 merged into the PR, its Dockerfile
+#                            unchanged): SkyRL's code of the vLLM 0.35 bump on the older parent image, vLLM 0.33.0 /
+#                            ROCm 10.0, with TENSILE_STREAMK_DYNAMIC_GRID=0. Built to ask whether the engine
+#                            out-of-memory failure of the 3a93868a image follows the vLLM version
+#                            (--image megatron-rocm-3d2d6dd0; digest sha256:9290406c…117170).
 #
 # The names the experiments used:
 #   one pod    skyrl-rocm-image (image-tests, milestones 0 and 1), skyrl-m2, skyrl-m3, skyrl-m5a, skyrl-codecontest,
@@ -31,6 +48,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REGISTRY=public.ecr.aws/c0j9y8m2/skyrl-test
 DEFAULT_IMAGE=megatron-rocm-483b0d36
 M5B_IMAGE=sha256:f69b8a64c47d0b2602bc84bcf06e5f776b3ab582372d6c3e4390133406d30ac3   # megatron-rocm-cda222a1 as checked
+ROCM101_IMAGE=sha256:dbd9c2fd443aa1e75dce850afe5f4096803660c5ec393bf67305b6630935a272   # megatron-rocm-e3299f5b as checked
 
 template="$HERE/pod.yaml"; names=(); image="$DEFAULT_IMAGE"
 while [[ $# -gt 0 ]]; do
@@ -46,6 +64,7 @@ for name in "${names[@]}"; do
   [[ "$name" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "not a Kubernetes name: $name" >&2; exit 2; }
 done
 [[ "$image" == m5b ]] && image="$M5B_IMAGE"
+[[ "$image" == rocm101 ]] && image="$ROCM101_IMAGE"
 case "$image" in
   sha256:*) ref="$REGISTRY@$image" ;;
   */*)      ref="$image" ;;
