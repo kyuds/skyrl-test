@@ -1,0 +1,19 @@
+# What m5a/run.sh changes in SkyRL's DAPO recipe for this model,
+# examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh at main @ d030fe18, which is written for 2 nodes of 8 H100.
+# One line per resolved config key: `key: the recipe's value -> the run's value`. common/check_configs.sh fails when
+# these lines are not exactly the difference between the two, so a change cannot enter or leave unlisted.
+# Lines that start with # are not compared. Names, paths and the logger are bookkeeping and are not listed.
+#
+# Seven of the nine lines are milestone 3's (../../m3/reference/changes_from_recipe.txt has the reason for each):
+#   one node, the trainer at TP2, 4 engines of TP2, the ray executor, 20 steps, no resume.
+# The other two are router replay (R3), the subject of this milestone (plan/amd-support/plan-m5.md, 3.3):
+#   enable_return_routed_experts and moe_enable_routing_replay. The recipe runs without R3.
+generator.inference_engine.distributed_executor_backend: 'mp' -> 'ray'
+generator.inference_engine.enable_return_routed_experts: False -> True
+generator.inference_engine.num_engines: 2 -> 4
+generator.inference_engine.tensor_parallel_size: 8 -> 2
+trainer.max_training_steps: None -> 20
+trainer.placement.policy_num_nodes: 2 -> 1
+trainer.policy.megatron_config.moe_enable_routing_replay: False -> True
+trainer.policy.megatron_config.tensor_model_parallel_size: 4 -> 2
+trainer.resume_mode: 'latest' -> None

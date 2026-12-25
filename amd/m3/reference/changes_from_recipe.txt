@@ -1,0 +1,22 @@
+# What m3/run.sh changes in SkyRL's DAPO recipe for this model,
+# examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh at main @ d030fe18, which is written for 2 nodes of 8 H100.
+# One line per resolved config key: `key: the recipe's value -> the run's value`. common/check_configs.sh fails when
+# these lines are not exactly the difference between the two, so a change cannot enter or leave unlisted.
+# Lines that start with # are not compared. Names, paths and the logger are bookkeeping and are not listed.
+#
+# One node of 8 GPUs with the trainer's mesh of SkyRL's one-node recipe for this model (run_megatron_qwen3.5_35b_a3b.sh):
+#   1 node, the trainer at TP2 (EP8 stays) (plan/amd-support/design.md, 6).
+# The engines: 4 of TP2 on the 8 GPUs, where the recipe has 2 of TP8 on its 2 nodes. One TP8 engine on the one node
+#   generates 6,000 tokens a second on 8 x B200 [measured, 2026-11-22], 33 minutes a step; 4 x TP2 is the layout of SkyRL's
+#   8-GPU colocated recipes (examples/train_integrations/harbor/run_codecontest.sh:58-59).
+# The ray executor: PR 2751 rejects vLLM's mp executor for the Megatron backend on ROCm; NVIDIA runs the same.
+# 20 steps: goals.md, criterion M3.
+# resume_mode: every run starts from the base model.
+# The micro-batch sizes are the recipe's 1: m3/probe_gemm.sh found no failing row count on AMD [measured, 2026-11-22].
+generator.inference_engine.distributed_executor_backend: 'mp' -> 'ray'
+generator.inference_engine.num_engines: 2 -> 4
+generator.inference_engine.tensor_parallel_size: 8 -> 2
+trainer.max_training_steps: None -> 20
+trainer.placement.policy_num_nodes: 2 -> 1
+trainer.policy.megatron_config.tensor_model_parallel_size: 4 -> 2
+trainer.resume_mode: 'latest' -> None

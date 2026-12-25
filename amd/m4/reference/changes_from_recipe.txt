@@ -1,0 +1,36 @@
+# What m4/run.sh changes in SkyRL's DAPO recipe for this model,
+# examples/train/megatron/run_megatron_dapo_qwen3.5_35b_a3b.sh at main @ 9cbb1bc0, which is synchronous and colocated on
+# 2 nodes of 8 H100. One line per resolved config key: `key: the recipe's value -> the run's value`.
+# common/check_configs.sh fails when these lines are not exactly the difference between the two, so a change cannot
+# enter or leave unlisted. Lines that start with # are not compared. Names, paths and the logger are bookkeeping and
+# are not listed.
+#
+# Three groups of changes (README.md, section 2):
+#   Fully async, as SkyRL itself turns a DAPO recipe fully async (the keys in which its
+#     run_dapo_qwen3_1.7b_aime_fully_async.sh differs from its run_dapo_qwen3_1.7b_aime.sh): batched, the conversation
+#     flag, the loss with its band and its sequence mask, eval_interval, the three fully_async keys, colocate_all,
+#     train_batch_size. reference/changes_from_m3.txt is exactly this group.
+#   The layout, as in milestone 3: the trainer on one node of 8 GPUs at TP2 (the recipe: 16 GPUs at TP4), 4 engines
+#     of TP2 (the recipe: 2 of TP8), the ray executor (PR 2751 rejects mp on ROCm; NVIDIA runs the same).
+#   20 steps (Charlie's milestone 4) and no resume. With 20 optimizer steps the recipe's warmup of 40 cannot be
+#     kept (Megatron refuses a warmup that is not shorter than the run): 10, half of the run as 40 is half of the recipe's 80.
+generator.batched: True -> False
+generator.inference_engine.distributed_executor_backend: 'mp' -> 'ray'
+generator.inference_engine.num_engines: 2 -> 4
+generator.inference_engine.tensor_parallel_size: 8 -> 2
+generator.use_conversation_multi_turn: True -> False
+trainer.algorithm.eps_clip_high: 0.28 -> 4.0
+trainer.algorithm.eps_clip_low: 0.2 -> 0.5
+trainer.algorithm.off_policy_correction.sequence_mask_metric: None -> 'geometric'
+trainer.algorithm.policy_loss_type: 'dual_clip' -> 'rollout_is'
+trainer.eval_interval: 5 -> 20
+trainer.fully_async.enabled: False -> True
+trainer.fully_async.max_staleness_steps: 4 -> 8
+trainer.fully_async.num_parallel_generation_workers: 768 -> 144
+trainer.max_training_steps: None -> 20
+trainer.placement.colocate_all: True -> False
+trainer.placement.policy_num_nodes: 2 -> 1
+trainer.policy.megatron_config.tensor_model_parallel_size: 4 -> 2
+trainer.policy.optimizer_config.num_warmup_steps: 40 -> 10
+trainer.resume_mode: 'latest' -> None
+trainer.train_batch_size: 128 -> 32

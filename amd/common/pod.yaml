@@ -1,0 +1,54 @@
+# TEMPLATE, rendered by pod.sh (never applied as it is): the AMD pod of every one-node experiment. All 8 GPUs of one
+# MI355X node, running SkyRL's ROCm image (docker/Dockerfile.rocm of PR 2751). pod.sh puts in the pod's name and the
+# image; nothing else differs between experiments.
+#   bash skyrl-test/amd/common/pod.sh skyrl-m3 | kubectl --context us-mi355x-cdss-k8s apply -f -
+#
+# The shape follows the pods used on this cluster before (8 GPUs, /dev/shm in memory, the shared volume); only the
+# image and the command differ. The image has no entrypoint, so the command keeps the pod alive and the runs are
+# started with `kubectl exec`. A pod must take a whole node (8 GPUs).
+#
+# No NCCL_* variable is set here on purpose: the platform adds its own to a GPU pod that sets none.
+#
+# shareProcessNamespace makes Kubernetes' pause process PID 1 of the pod. It clears dead processes whose
+# parent has gone (killed vLLM and Ray workers); `sleep` as PID 1 never does, and 967 of them were left
+# after 6 hours on 2026-11-18.
+#
+# /dev/shm is a ceiling on RAM use, not a reservation; the node has 2,751 GiB. At 8Gi Ray put its object
+# store on disk under /tmp/ray and Megatron's asynchronous checkpoint save ran out of space. 256Gi holds
+# Ray's largest default object store (200 GB). vLLM's engines do not start with a container's default 64 MB.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: __NAME__
+  namespace: default
+  labels:
+    app: __NAME__
+spec:
+  shareProcessNamespace: true
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 60
+  containers:
+    - name: workspace
+      image: __IMAGE__
+      command: ["bash", "-c"]
+      args:
+        - exec sleep infinity
+      stdin: true
+      tty: true
+      resources:
+        limits:
+          amd.com/gpu: 8
+      volumeMounts:
+        - name: shm
+          mountPath: /dev/shm
+        - name: shared
+          mountPath: /mnt/shared
+  volumes:
+    - name: shm
+      emptyDir:
+        medium: Memory
+        sizeLimit: 256Gi
+    - name: shared
+      hostPath:
+        path: /mnt/shared
+        type: Directory

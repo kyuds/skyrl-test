@@ -1,0 +1,53 @@
+# One pod, two containers, the 8 GPUs of an MI355X node. The platform admits only pods that take a whole node (its
+# policy `gpu-fullnode` refused 5 GPUs), so the GPUs are split 4 and 4; the probes use 4 and 1. Neither image has an
+# entrypoint that is wanted here, so each container sleeps and the probes are started with
+# `kubectl exec -c <container>`.
+#
+#   skyrl     SkyRL's ROCm image, the one every AMD run was made in: ROCm SDK 10.0.0, torch 2.13.0+rocm10.0.0,
+#             TransformerEngine 2.19. One GPU per setting of run_all.sh.
+#   rocm101   AMD's Primus image v26.8: ROCm 10.1.0, torch 2.14.0+rocm10.1.0, TransformerEngine 2.17.1 as AMD ships it.
+#             The same probes with nothing set, to see whether ROCm 10.1's hipBLASLt has the fault.
+#
+# shareProcessNamespace and /dev/shm in memory as in ../image-tests/pod.yaml. The training runs of smoke_m1.sh need
+# the /dev/shm volume: with a container's default 64 MB, vLLM's engines fail at start (their shared-memory message
+# queue), which is how the first attempt of 2026-11-23 ended. No shared volume: the results are a few files, copied
+# to the Mac with `kubectl exec ... tar`.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: skyrl-fault1
+  namespace: default
+  labels:
+    app: skyrl-fault1
+spec:
+  shareProcessNamespace: true
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 30
+  containers:
+    - name: skyrl
+      # megatron-rocm-6ca01fca on purpose: this experiment is about the image that does not set the variable.
+      # The images built since (megatron-rocm-41be149a, megatron-rocm-f894cf01) set it; in them `default` is no longer
+      # "nothing set".
+      image: public.ecr.aws/c0j9y8m2/skyrl-test:megatron-rocm-6ca01fca
+      command: ["bash", "-c"]
+      args:
+        - exec sleep infinity
+      resources:
+        limits:
+          amd.com/gpu: 4
+      volumeMounts:
+        - name: shm
+          mountPath: /dev/shm
+    - name: rocm101
+      image: rocm/primus:v26.8
+      command: ["bash", "-c"]
+      args:
+        - exec sleep infinity
+      resources:
+        limits:
+          amd.com/gpu: 4
+  volumes:
+    - name: shm
+      emptyDir:
+        medium: Memory
+        sizeLimit: 256Gi

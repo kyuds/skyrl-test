@@ -1,0 +1,6 @@
+# What m5a/run.sh changes in milestone 3's config (../../m3/run.sh): router replay on, and nothing else.
+# One line per resolved config key: `key: milestone 3's value -> this milestone's value`. common/check_configs.sh fails
+# when these lines are not exactly the difference between the two configs. Lines that start with # are not compared.
+# Names, paths and the logger are bookkeeping and are not listed.
+generator.inference_engine.enable_return_routed_experts: False -> True
+trainer.policy.megatron_config.moe_enable_routing_replay: False -> True
